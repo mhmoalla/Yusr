@@ -37,9 +37,12 @@ for (const { at, ar, fa = '', nozul = '', src } of list) {
 
   if (!src) problems.push(`${at} «${ar}»: منبع ندارد`)
   if (!fa && !nozul) problems.push(`${at} «${ar}»: متن ندارد`)
-  // fa می‌تواند با نام کتاب شروع شود و برای هر کتاب یک خط داشته باشد؛ نام کتاب جزو طول متن نیست.
-  for (const book of fa.match(/^(نمونه|المیزان)(?=: )/gm) ?? [])
-    if (!src?.includes(book)) problems.push(`${at} «${ar}»: ${book} در منبع نیامده`)
+  // هر خط fa با نام کتاب شروع می‌شود؛ نام کتاب جزو طول متن نیست.
+  for (const line of fa ? fa.split('\n') : []) {
+    const book = /^(نمونه|المیزان): /.exec(line)?.[1]
+    if (!book) problems.push(`${at} «${ar}»: نام کتاب در ابتدای خط نیامده`)
+    else if (!src?.includes(book)) problems.push(`${at} «${ar}»: ${book} در منبع نیامده`)
+  }
   const length = fa.replace(/^(نمونه|المیزان): /gm, '').length + nozul.length
   const max = (fa && nozul) || fa.includes('\n') ? MAX_BOTH : MAX
   if (length > max) problems.push(`${at} «${ar}»: ${length} نویسه است، حداکثر ${max}`)

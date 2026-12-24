@@ -452,7 +452,7 @@ function fitFont(el: HTMLElement, room: number, min: number) {
   return room
 }
 
-/** نام کتاب در ابتدای خط: «نمونه: …»؛ جای برچسب «توضیح» را می‌گیرد. */
+/** نام کتاب در ابتدای هر خط توضیح: «نمونه: …» */
 const BOOK = /^((?:نمونه|المیزان):) /
 
 function NoteText({ nozul, text }: { nozul: string; text: string }) {
@@ -466,10 +466,9 @@ function NoteText({ nozul, text }: { nozul: string; text: string }) {
       {text &&
         text.split('\n').map((line) => {
           const book = BOOK.exec(line)
-          const label = book ? book[1] : nozul && 'توضیح:'
           return (
             <p key={line}>
-              {label && <b className="tafsir">{label} </b>}
+              {book && <b className="tafsir">{book[1]} </b>}
               {book ? line.slice(book[0].length) : line}
             </p>
           )
