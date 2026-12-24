@@ -15,6 +15,8 @@ export function SurahList(props: { onOpen: (surah: number, ayah?: number) => voi
   const { onOpen, onAbout } = props
   const [query, setQuery] = useState(lastQuery)
   const input = useRef<HTMLInputElement>(null)
+  const mark = useRef<HTMLDivElement>(null)
+  const [stuck, setStuck] = useState(false)
   const { found, ayah, missing } = searchSurahs(query)
   const [last] = useState(lastRead)
 
@@ -35,6 +37,11 @@ export function SurahList(props: { onOpen: (surah: number, ayah?: number) => voi
     // قلم از همین‌جا بار می‌شود تا بازشدن سوره بی‌مکث باشد.
     loadQuranFont().catch(() => {})
   }, [])
+  useEffect(() => {
+    const seen = new IntersectionObserver(([e]) => setStuck(!e.isIntersecting && e.boundingClientRect.top < 0))
+    seen.observe(mark.current!)
+    return () => seen.disconnect()
+  }, [])
 
   return (
     <main className="home">
@@ -45,46 +52,50 @@ export function SurahList(props: { onOpen: (surah: number, ayah?: number) => voi
         <ThemeMenu />
       </header>
 
-      <form
-        className="search"
-        role="search"
-        onSubmit={(e) => {
-          // دکمهٔ جستجوی صفحه‌کلید فقط صفحه‌کلید را می‌بندد؛ نتیجه همان موقع نوشتن آمده است.
-          e.preventDefault()
-          input.current?.blur()
-        }}
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <circle cx="11" cy="11" r="6.5" />
-          <path d="m16 16 4.5 4.5" />
-        </svg>
-        <input
-          ref={input}
-          type="search"
-          enterKeyHint="search"
-          autoComplete="off"
-          autoCorrect="off"
-          spellCheck={false}
-          placeholder="نام سوره، یا «بقره ۲۵۵»"
-          aria-label="جستجوی سوره یا آیه"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        {query && (
-          <button
-            type="button"
-            aria-label="پاک کردن جستجو"
-            onClick={() => {
-              setQuery('')
-              input.current?.focus()
-            }}
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="m7 7 10 10M17 7 7 17" />
-            </svg>
-          </button>
-        )}
-      </form>
+      {/* جستجو با پایین‌رفتن فهرست بالای صفحه می‌ماند؛ این نشانه می‌گوید کی چسبیده است. */}
+      <div ref={mark} className="search-mark" />
+      <div className="search-bar" data-stuck={stuck || undefined}>
+        <form
+          className="search"
+          role="search"
+          onSubmit={(e) => {
+            // دکمهٔ جستجوی صفحه‌کلید فقط صفحه‌کلید را می‌بندد؛ نتیجه همان موقع نوشتن آمده است.
+            e.preventDefault()
+            input.current?.blur()
+          }}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="11" cy="11" r="6.5" />
+            <path d="m16 16 4.5 4.5" />
+          </svg>
+          <input
+            ref={input}
+            type="search"
+            enterKeyHint="search"
+            autoComplete="off"
+            autoCorrect="off"
+            spellCheck={false}
+            placeholder="نام سوره، یا «بقره ۲۵۵»"
+            aria-label="جستجوی سوره یا آیه"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          {query && (
+            <button
+              type="button"
+              aria-label="پاک کردن جستجو"
+              onClick={() => {
+                setQuery('')
+                input.current?.focus()
+              }}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m7 7 10 10M17 7 7 17" />
+              </svg>
+            </button>
+          )}
+        </form>
+      </div>
 
       {last && !query && (
         <button
@@ -93,14 +104,20 @@ export function SurahList(props: { onOpen: (surah: number, ayah?: number) => voi
           onPointerDown={() => loadSurah(last.surah).catch(() => {})}
           onClick={() => open(last.surah, last.ayah)}
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
+          <svg className="resume-mark" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M7 4.5h10v15l-5-4-5 4z" />
           </svg>
           <span className="resume-label">ادامهٔ خواندن</span>
-          <span className="resume-name" lang="ar">
-            {surahs[last.surah - 1].name}
+          <span className="resume-where">
+            <span className="resume-name" lang="ar">
+              {surahs[last.surah - 1].name}
+            </span>
+            <span className="resume-ayah">آیهٔ {fa(last.ayah)}</span>
           </span>
-          <span className="resume-ayah">آیهٔ {fa(last.ayah)}</span>
+          {/* پیکان رو به جلوِ خواندن: در راست‌به‌چپ، چپ */}
+          <svg className="resume-go" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m14 6.5-5.5 5.5 5.5 5.5" />
+          </svg>
         </button>
       )}
 
@@ -125,23 +142,27 @@ export function SurahList(props: { onOpen: (surah: number, ayah?: number) => voi
               {ayah ? (
                 <span className="surah-ayah">آیهٔ {fa(ayah)}</span>
               ) : (
-                !hasAbout(s.id) && <span className="surah-count">{fa(s.ayahs)} آیه</span>
+                <span className="surah-count">{fa(s.ayahs)} آیه</span>
               )}
             </button>
-            {/* سوره‌ای که صفحهٔ «دربارهٔ سوره» دارد: تعداد آیه خودش دکمهٔ آن صفحه است. */}
+            {/* سوره‌ای که صفحهٔ «دربارهٔ سوره» دارد، کنار تعداد آیه یک نشانهٔ ⓘ می‌گیرد. */}
             {!ayah && hasAbout(s.id) && (
               <button
                 type="button"
                 className="surah-about"
                 title="دربارهٔ سوره"
-                aria-label={`دربارهٔ سورهٔ ${s.name}، ${fa(s.ayahs)} آیه`}
+                aria-label={`دربارهٔ سورهٔ ${s.name}`}
                 onPointerDown={() => loadAbout(s.id).catch(() => {})}
                 onClick={() => {
                   leave()
                   onAbout(s.id)
                 }}
               >
-                {fa(s.ayahs)} آیه
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="8.25" />
+                  <path d="M12 11.25v4.75" />
+                  <circle className="surah-about-dot" cx="12" cy="8" r="1" />
+                </svg>
               </button>
             )}
           </li>

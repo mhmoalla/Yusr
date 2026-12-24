@@ -10,9 +10,8 @@
   /* طاق صفحهٔ اول: خط‌ها و زمینهٔ بیرون طاق */
   --gold: #a88a58;
   --corner: #1d1a16;
-  /* سفید شفاف: زمینهٔ جستجو و دکمهٔ تعداد آیه، و رنگ همان دکمه وقتی لمس می‌شود */
+  /* سفید شفاف: زمینهٔ جستجو */
   --veil: rgb(255 255 255 / 0.07);
-  --veil-on: rgb(255 255 255 / 0.14);
   color-scheme: dark;
 }
 [data-theme='cream'] {
@@ -26,7 +25,6 @@
   --gold: #ad8242;
   --corner: #e9dcbc;
   --veil: rgb(255 255 255 / 0.55);
-  --veil-on: rgb(255 255 255 / 0.95);
   color-scheme: light;
 }
 [data-theme='forest'] {
@@ -164,7 +162,7 @@ button {
   height: 44px;
   display: grid;
   place-items: center;
-  color: var(--soft);
+  transition: color 0.2s;
 }
 .theme-button[aria-expanded='true'] {
   color: var(--accent);
@@ -178,19 +176,21 @@ button {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.theme-button path {
+.theme-button circle {
   fill: currentColor;
+  stroke: none;
 }
+/* هر دو بالاتر از جستجوی چسبیده‌اند. */
 .theme-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 1;
+  z-index: 2;
 }
 .themes {
   position: absolute;
   top: calc(100% + 0.25rem);
   inset-inline-end: 11px;
-  z-index: 2;
+  z-index: 3;
   width: 11rem;
   padding: 0.375rem;
   background: color-mix(in srgb, var(--ink) 8%, var(--bg));
@@ -218,10 +218,37 @@ button {
   color: var(--accent);
 }
 
+/* فاصلهٔ سربرگ تا جستجو؛ وقتی از صفحه بیرون رفت، جستجو چسبیده است. */
+.search-mark {
+  height: 0.5rem;
+}
+/* با پایین‌رفتن فهرست بالای صفحه می‌ماند. زمینه‌اش پُر است تا ردیف‌ها از زیرش پیدا نباشند. */
+.search-bar {
+  position: sticky;
+  top: env(safe-area-inset-top);
+  z-index: 1;
+  margin-inline: -1.25rem;
+  padding: 0.5rem 1.25rem;
+  background: var(--bg);
+  transition:
+    background-color 0.3s,
+    box-shadow 0.2s;
+}
+.search-bar[data-stuck] {
+  box-shadow: 0 1px 0 var(--rule);
+}
+/* زیر نوار وضعیت گوشی هم پوشیده می‌ماند. */
+.search-bar[data-stuck]::before {
+  content: '';
+  position: absolute;
+  inset: auto 0 100%;
+  height: env(safe-area-inset-top);
+  background: var(--bg);
+}
 .search {
   max-width: 28rem;
   height: 3rem;
-  margin: 1rem auto 0;
+  margin-inline: auto;
   padding-inline-start: 1rem;
   display: flex;
   align-items: center;
@@ -277,7 +304,7 @@ button {
   width: 100%;
   max-width: 28rem;
   min-height: 4.5rem;
-  margin: 0.75rem auto 0;
+  margin: 0.25rem auto 0;
   padding: 0.5rem 1rem;
   display: grid;
   grid-template-columns: auto 1fr auto;
@@ -297,20 +324,41 @@ button {
   grid-row: span 2;
   width: 1.25rem;
   height: 1.25rem;
+}
+.resume-mark {
   fill: var(--accent);
+}
+.resume-go {
+  grid-area: 1 / 3 / span 2;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .resume-label {
   color: var(--soft);
   font-size: 0.875rem;
 }
-.resume-name {
+/* نام سوره و آیه کنار هم: یک نشانی، در یک نگاه */
+.resume-where {
   grid-area: 2 / 2;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+.resume-name {
   font-size: 1.5rem;
   line-height: 1.4;
 }
 .resume-ayah {
-  grid-area: 1 / 3 / span 2;
   color: var(--accent);
+}
+.resume-ayah::before {
+  content: '·';
+  margin-inline-end: 0.5rem;
+  color: var(--soft);
 }
 /* پیشنهاد نصب: هم‌عرض جستجو، ولی بی‌زمینه تا از «ادامهٔ خواندن» کم‌رنگ‌تر باشد */
 .install {
@@ -384,48 +432,60 @@ button {
 .surahs li > button:first-child {
   flex: 1;
   min-width: 0;
-  min-height: 4.25rem;
+  min-height: 3.5rem;
   display: grid;
   grid-template-columns: 2.25rem 1fr auto;
   align-items: center;
   gap: 0.5rem;
   text-align: start;
 }
-/* تعداد آیه به شکل دکمه: صفحهٔ «دربارهٔ سوره» را باز می‌کند. همه یک عرض دارند تا ستون صاف بماند. */
+/* نشانهٔ ⓘ صفحهٔ «دربارهٔ سوره» را باز می‌کند. جای لمسش همهٔ بلندی ردیف است،
+   و خود نشانه با لبهٔ کارت‌های بالا هم‌خط می‌شود. */
 .surah-about {
-  position: relative;
   flex: none;
-  width: 5rem;
-  height: 2.25rem;
+  align-self: stretch;
+  width: 2.75rem;
+  margin-inline-end: -0.75rem;
+  display: grid;
+  place-items: center;
   color: var(--soft);
-  font-size: 0.9375rem;
-  background: var(--veil);
-  border-radius: 1.125rem;
-  transition:
-    background-color 0.2s,
-    color 0.2s;
+  transition: color 0.2s;
 }
-/* جای لمس از خود شکل بزرگ‌تر است: همهٔ بلندی ردیف */
-.surah-about::before {
-  content: '';
-  position: absolute;
-  inset: -1rem -0.5rem;
+.surah-about svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+.surah-about .surah-about-dot {
+  fill: currentColor;
+  stroke: none;
 }
 .surah-about:active {
-  color: var(--ink);
-  background: var(--veil-on);
-}
-.surah-n {
   color: var(--accent);
+}
+/* وسط شماره زیر ذره‌بین و نشانک کارت‌های بالا می‌افتد. */
+.surah-n {
+  padding-inline-start: 1rem;
+  display: flex;
+  justify-content: center;
+  color: var(--accent);
+  font-size: 0.9375rem;
 }
 .surah-name {
   transition: color 0.2s;
-  font-size: 1.75rem;
+  font-size: 1.5rem;
   line-height: 1.6;
 }
 .surah-count {
   color: var(--soft);
   font-size: 0.9375rem;
+}
+/* سورهٔ بی‌«درباره» جای نشانه را خالی می‌گذارد تا ستون تعداد آیه صاف بماند. */
+.surahs button:only-child .surah-count {
+  margin-inline-end: 2rem;
 }
 /* جستجوی «بقره ۲۵۵»: سوره از همین آیه باز می‌شود */
 .surah-ayah {
@@ -1023,14 +1083,13 @@ button {
   .surahs button:hover .surah-name {
     color: var(--accent);
   }
-  .surah-about:hover {
-    color: var(--ink);
-    background: var(--veil-on);
+  .surah-about:hover,
+  .theme-button:hover {
+    color: var(--accent);
   }
   .resume:hover {
     background: color-mix(in srgb, var(--accent) 22%, transparent);
   }
-  .theme-button:hover,
   .back:hover,
   .where-button:hover,
   .listen[data-state='off']:hover {
