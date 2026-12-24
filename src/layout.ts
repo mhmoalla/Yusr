@@ -100,7 +100,9 @@ export function paginate(ayahs: Ayah[], m: Metrics): Page[] {
         if (ayah.words[end]?.[2]) continue // ترکیب بین دو صفحه نصف نمی‌شود
         // «…» هم باید در خط آخر جا شود.
         if (end > from + 1 && breakLines(from, end, maxWidth).length > maxLines) break
-        const score = Math.abs(end - from - ideal) + (WAQF.test(ayah.words[end - 1][0]) ? 0 : 7)
+        // عبارتی که توضیح دارد هم تا بشود در یک صفحه می‌ماند.
+        const cutsNote = ayah.notes?.some((n) => end > n.from && end <= n.to)
+        const score = Math.abs(end - from - ideal) + (WAQF.test(ayah.words[end - 1][0]) ? 0 : 7) + (cutsNote ? 7 : 0)
         if (score < bestScore) [best, bestScore] = [end, score]
       }
       ranges.push([from, best])

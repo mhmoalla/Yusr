@@ -189,6 +189,24 @@ button {
     opacity 0.2s,
     color 0.2s;
 }
+/* خط کم‌رنگ زیر عبارتی که توضیح دارد؛ از اول تا آخر عبارت پیوسته است. */
+.noted {
+  position: relative;
+}
+.noted::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0.2em;
+  height: 1.5px;
+  background: var(--soft);
+  opacity: 0.45;
+}
+.noted.first::after {
+  inset-inline-start: 0.13em;
+}
+.noted.last::after {
+  inset-inline-end: 0.13em;
+}
 .end,
 .more {
   color: var(--soft);
@@ -247,6 +265,34 @@ button {
   font-weight: 400;
   color: var(--soft);
 }
+/* فاصلهٔ میان آیه و لبهٔ پایین گوشی؛ جای توضیح عبارت */
+.below {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 0.25rem 1.25rem max(0.75rem, env(safe-area-inset-bottom));
+  display: grid;
+  place-items: center;
+  text-align: center;
+  pointer-events: none;
+}
+.below > * {
+  grid-area: 1 / 1;
+}
+.explain {
+  max-width: 34rem;
+  font-size: 1.125rem;
+  line-height: 1.75;
+  text-wrap: pretty;
+  opacity: 0;
+  transform: translateY(-8px);
+  transition:
+    opacity 0.18s,
+    transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.explain.on {
+  opacity: 1;
+  transform: none;
+}
 .hints {
   max-width: 19rem;
   color: var(--soft);
@@ -281,6 +327,10 @@ button {
   color: var(--soft);
   font-size: 0.9375rem;
   pointer-events: none;
+  transition: opacity 0.2s;
+}
+.where.off {
+  opacity: 0;
 }
 .where [lang='ar'] {
   font-size: 1.125rem;

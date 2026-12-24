@@ -3,10 +3,17 @@ import surahList from './data/surahs.json'
 
 /** joined یعنی این کلمه با کلمهٔ قبل یک ترکیب است و معنی‌شان یکی است: «أم الكتاب». */
 export type Word = [arabic: string, persian: string, joined?: 1]
+/** توضیح کوتاه یک عبارت، برای جایی که ترجمه به‌تنهایی کافی نیست؛ از کلمهٔ from تا to. */
+export interface Note {
+  from: number
+  to: number
+  text: string
+}
 export interface Ayah {
   n: number
   end: string
   words: Word[]
+  notes?: Note[]
 }
 
 export const surahs = surahList
@@ -29,8 +36,20 @@ export function loadQuranFont() {
 
 // هر سوره پروندهٔ جداست و فقط وقتی باز شود دانلود می‌شود.
 const files = import.meta.glob<Ayah[]>('./data/surah-*.json', { import: 'default' })
+// فعلاً فقط بعضی سوره‌ها توضیح دارند.
+const notes = import.meta.glob<[n: number, from: number, to: number, text: string][]>('./data/explain-*.json', {
+  import: 'default',
+})
 
 export async function loadSurah(surah: number): Promise<Ayah[]> {
-  const [ayahs] = await Promise.all([files[`./data/surah-${surah}.json`](), loadQuranFont()])
-  return ayahs
+  const [ayahs, list] = await Promise.all([
+    files[`./data/surah-${surah}.json`](),
+    notes[`./data/explain-${surah}.json`]?.(),
+    loadQuranFont(),
+  ])
+  if (!list) return ayahs
+  return ayahs.map((ayah) => ({
+    ...ayah,
+    notes: list.filter((n) => n[0] === ayah.n).map(([, from, to, text]) => ({ from, to, text })),
+  }))
 }

@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import type { FocusEvent, PointerEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { metricsFor, paginate, type Metrics, type Page } from './layout'
-import { fa, loadSurah, surahs, type Ayah } from './quran'
+import { fa, loadSurah, surahs, type Ayah, type Note } from './quran'
 import { syncBrowserBar } from './themes'
 
 /**
@@ -12,17 +12,19 @@ import { syncBrowserBar } from './themes'
 const NEXT_SIDE = -1 as 1 | -1
 
 const SLOP = 8 // جابه‌جایی انگشت تا معلوم شود سوایپ است یا کشیدن کلمه
-const SHOW_AT = 22 // از این مقدار کشیدن به پایین، ترجمه می‌آید
+const SHOW_AT = 22 // از این مقدار کشیدن، ترجمه (پایین) یا توضیح (بالا) می‌آید
 const HIDE_AT = 12
 
 type Gesture = {
   id: number
   x: number
   y: number
-  mode: 'wait' | 'swipe' | 'pull' | 'none'
+  mode: 'wait' | 'swipe' | 'pull' | 'lift' | 'none'
   startOffset: number
   /** کلمهٔ زیر انگشت و کلمه‌های هم‌ترکیبش؛ همه با هم پایین می‌آیند */
   words: HTMLElement[]
+  /** توضیحی که کلمهٔ زیر انگشت جزو آن است؛ با کشیدن به بالا می‌آید */
+  note?: Note
   trail: { x: number; t: number }[]
 }
 
@@ -108,7 +110,14 @@ function Pager(props: { surah: number; ayahs: Ayah[]; size: { w: number; h: numb
   const track = useRef<HTMLDivElement>(null)
   const gesture = useRef<Gesture | null>(null)
   const [gloss, setGloss] = useState({ text: '', on: false })
-  const [hints, setHints] = useState(() => ({ pull: !learned('learned-pull'), swipe: !learned('learned-swipe') }))
+  const [note, setNote] = useState({ text: '', on: false })
+  /** عبارتی که توضیحش بعد از برداشتن انگشت هنوز روی صفحه است */
+  const held = useRef<HTMLElement[]>([])
+  const [hints, setHints] = useState(() => ({
+    pull: !learned('learned-pull'),
+    swipe: !learned('learned-swipe'),
+    lift: !learned('learned-lift'),
+  }))
 
   useEffect(() => {
     history.replaceState(history.state, '', `#/${surah}/${pos.ayah}`)
@@ -125,6 +134,7 @@ function Pager(props: { surah: number; ayahs: Ayah[]; size: { w: number; h: numb
     const next = pages[index + delta]
     let from = readOffset()
     if (delta && next) {
+      closeNote()
       flushSync(() => {
         setPos({ ayah: next.ayah, word: next.first })
         setGloss((g) => ({ ...g, on: false }))
@@ -141,20 +151,29 @@ function Pager(props: { surah: number; ayahs: Ayah[]; size: { w: number; h: numb
     moveTrack(0, still ? 0 : ms)
   }
 
-  const phraseAt = (target: Element) => {
-    const el = target.closest<HTMLElement>('[data-word]')
-    if (!el) return []
+  const wordAt = (target: Element) => target.closest<HTMLElement>('[data-word]')
+  const wordsBetween = (el: HTMLElement, from: number, to: number) =>
+    [...el.closest('.ayah')!.querySelectorAll<HTMLElement>('[data-word]')].filter((w) => {
+      const i = Number(w.dataset.word)
+      return i >= from && i <= to
+    })
+  const phraseAt = (el: HTMLElement) => {
     const { words } = ayahs[page.ayah - 1]
     let from = Number(el.dataset.word)
     let to = from
     while (words[from][2]) from--
     while (words[to + 1]?.[2]) to++
-    return [...el.closest('.ayah')!.querySelectorAll<HTMLElement>('[data-word]')].filter((w) => {
-      const i = Number(w.dataset.word)
-      return i >= from && i <= to
-    })
+    return wordsBetween(el, from, to)
+  }
+  const noteAt = (el: HTMLElement) => {
+    const i = Number(el.dataset.word)
+    return ayahs[page.ayah - 1].notes?.find((n) => i >= n.from && i <= n.to)
   }
 
+  const holdWords = (words: HTMLElement[]) => {
+    for (const el of words) el.classList.add('pulled')
+    track.current!.classList.add('pulling')
+  }
   const releaseWords = (words: HTMLElement[]) => {
     for (const el of words) {
       el.classList.remove('pulled')
@@ -162,10 +181,19 @@ function Pager(props: { surah: number; ayahs: Ayah[]; size: { w: number; h: numb
     }
     track.current?.classList.remove('pulling')
   }
+  const closeNote = () => {
+    releaseWords(held.current)
+    held.current = []
+    setNote((n) => (n.on ? { ...n, on: false } : n))
+  }
+  // با چرخش گوشی کلمه‌ها جابه‌جا می‌شوند.
+  useEffect(closeNote, [size])
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (gesture.current || !e.isPrimary || e.button !== 0) return
     e.currentTarget.setPointerCapture(e.pointerId)
+    closeNote()
+    const el = wordAt(e.target as Element)
     const startOffset = readOffset()
     moveTrack(startOffset)
     gesture.current = {
@@ -174,7 +202,8 @@ function Pager(props: { surah: number; ayahs: Ayah[]; size: { w: number; h: numb
       y: e.clientY,
       mode: 'wait',
       startOffset,
-      words: phraseAt(e.target as Element),
+      words: el ? phraseAt(el) : [],
+      note: el ? noteAt(el) : undefined,
       trail: [{ x: e.clientX, t: e.timeStamp }],
     }
   }
@@ -191,8 +220,12 @@ function Pager(props: { surah: number; ayahs: Ayah[]; size: { w: number; h: numb
       else if (dy > 0 && g.words.length) {
         g.mode = 'pull'
         moveTrack(0, 200)
-        for (const el of g.words) el.classList.add('pulled')
-        track.current!.classList.add('pulling')
+        holdWords(g.words)
+      } else if (dy < 0 && g.note) {
+        g.mode = 'lift'
+        moveTrack(0, 200)
+        g.words = wordsBetween(g.words[0], g.note.from, g.note.to)
+        holdWords(g.words)
       } else {
         g.mode = 'none'
         moveTrack(0, 200)
@@ -204,13 +237,19 @@ function Pager(props: { surah: number; ayahs: Ayah[]; size: { w: number; h: numb
       while (g.trail.length > 2 && e.timeStamp - g.trail[0].t > 90) g.trail.shift()
       const toward = dx * NEXT_SIDE < 0 ? 1 : -1
       moveTrack(g.startOffset + (pages[index + toward] ? dx : dx * 0.25))
-    } else if (g.mode === 'pull') {
+    } else if (g.mode === 'pull' || g.mode === 'lift') {
       // کلمه با کمی مقاومت دنبال انگشت می‌آید و از خط خودش زیاد دور نمی‌شود.
-      const pull = Math.max(0, dy)
+      const way = g.mode === 'pull' ? 1 : -1
+      const pull = Math.max(0, dy * way)
       const max = metrics.lineHeight * 0.32
-      const y = max * (1 - Math.exp(-pull / (max * 1.6)))
+      const y = way * max * (1 - Math.exp(-pull / (max * 1.6)))
       for (const el of g.words) el.style.transform = `translate3d(0, ${y}px, 0)`
-      if (pull >= SHOW_AT) {
+      if (g.mode === 'lift') {
+        if (pull >= SHOW_AT) {
+          if (!note.on) setNote({ text: g.note!.text, on: true })
+          learn('learned-lift')
+        } else if (pull < HIDE_AT && note.on) setNote((n) => ({ ...n, on: false }))
+      } else if (pull >= SHOW_AT) {
         const text = ayahs[page.ayah - 1].words[Number(g.words[0].dataset.word)][1]
         if (!gloss.on || gloss.text !== text) setGloss({ text, on: true })
         learn('learned-pull')
@@ -227,6 +266,14 @@ function Pager(props: { surah: number; ayahs: Ayah[]; size: { w: number; h: numb
       releaseWords(g.words)
       if (gloss.on && hints.pull) setHints((h) => ({ ...h, pull: false }))
       setGloss((s) => ({ ...s, on: false }))
+      return
+    }
+    if (g.mode === 'lift') {
+      if (!note.on) return releaseWords(g.words)
+      // دست جلوی پایین صفحه را می‌گیرد؛ پس توضیح می‌ماند تا انگشت دوباره به صفحه بخورد.
+      for (const el of g.words) el.style.transform = ''
+      held.current = g.words
+      if (hints.lift) setHints((h) => ({ ...h, lift: false }))
       return
     }
     if (g.mode === 'swipe' && e.type === 'pointerup') {
@@ -253,16 +300,41 @@ function Pager(props: { surah: number; ayahs: Ayah[]; size: { w: number; h: numb
     return () => removeEventListener('keydown', onKey)
   }, [])
 
-  // با صفحه‌کلید: رفتن روی هر کلمه با Tab ترجمه‌اش را نشان می‌دهد.
+  // با صفحه‌کلید: رفتن روی هر کلمه با Tab ترجمه‌اش و اگر داشت توضیحش را نشان می‌دهد.
   const onFocus = (e: FocusEvent<HTMLDivElement>) => {
     const el = e.target as HTMLElement
     if (el.dataset.word === undefined || !el.matches(':focus-visible')) return
     setGloss({ text: ayahs[page.ayah - 1].words[Number(el.dataset.word)][1], on: true })
+    const found = noteAt(el)
+    if (found) setNote({ text: found.text, on: true })
+  }
+  const onBlur = () => {
+    if (gesture.current) return
+    setGloss((g) => (g.on ? { ...g, on: false } : g))
+    closeNote()
   }
 
   const textTop = (size.h - page.lines.length * metrics.lineHeight) / 2
   const showHints = !gloss.on && index === 0 && (hints.pull || hints.swipe)
+  // راهنمای دوم وقتی می‌آید که کاربر پایین کشیدن را یاد گرفته باشد؛ هر بار یک چیز.
+  const showLiftHint =
+    !note.on &&
+    hints.lift &&
+    !hints.pull &&
+    !!ayahs[page.ayah - 1].notes?.some((n) => n.from <= page.last && n.to >= page.first)
   const surahName = surahs[surah - 1].name
+
+  // توضیح بلند در گوشی کوچک: قلم تا جایی ریز می‌شود که متن در فاصلهٔ زیر آیه جا شود.
+  const noteBox = useRef<HTMLParagraphElement>(null)
+  useLayoutEffect(() => {
+    const el = noteBox.current!
+    const box = el.parentElement!
+    const { paddingTop, paddingBottom } = getComputedStyle(box)
+    const room = textTop - parseFloat(paddingTop) - parseFloat(paddingBottom)
+    el.style.fontSize = ''
+    for (let size = parseFloat(getComputedStyle(el).fontSize); el.offsetHeight > room && size > 13; size--)
+      el.style.fontSize = `${size - 1}px`
+  }, [note.text, textTop])
 
   return (
     <>
@@ -274,7 +346,7 @@ function Pager(props: { surah: number; ayahs: Ayah[]; size: { w: number; h: numb
         onPointerCancel={onPointerEnd}
         onContextMenu={(e) => e.preventDefault()}
         onFocus={onFocus}
-        onBlur={() => !gesture.current && setGloss((g) => (g.on ? { ...g, on: false } : g))}
+        onBlur={onBlur}
       >
         <div className="track" ref={track}>
           {[-2, -1, 0, 1, 2].map((d) => {
@@ -313,7 +385,16 @@ function Pager(props: { surah: number; ayahs: Ayah[]; size: { w: number; h: numb
         </div>
       </div>
 
-      <p className="where">
+      <div className="below" style={{ height: textTop }}>
+        <p ref={noteBox} className={note.on ? 'explain on' : 'explain'} aria-live="polite">
+          {note.text}
+        </p>
+        <div className={showLiftHint ? 'hints on' : 'hints'} aria-hidden={!showLiftHint}>
+          {hints.lift && <p>عبارتی که زیرش خط کم‌رنگ دارد را بالا بکش؛ توضیحش همین‌جا می‌آید.</p>}
+        </div>
+      </div>
+
+      <p className={note.on ? 'where off' : 'where'}>
         <span lang="ar">{surahName}</span>
         <span>
           آیهٔ {fa(page.ayah)} از {fa(ayahs.length)}
@@ -329,12 +410,17 @@ function Pager(props: { surah: number; ayahs: Ayah[]; size: { w: number; h: numb
 }
 
 const AyahText = memo(function AyahText({ page, ayah, metrics }: { page: Page; ayah: Ayah; metrics: Metrics }) {
+  const wordClass = (i: number) => {
+    const n = ayah.notes?.find((n) => i >= n.from && i <= n.to)
+    if (!n) return 'word'
+    return `word noted${i === n.from ? ' first' : ''}${i === n.to ? ' last' : ''}`
+  }
   return (
     <div className="ayah" lang="ar" style={{ fontSize: metrics.fontSize, lineHeight: `${metrics.lineHeight}px` }}>
       {page.lines.map((line) => (
         <div className="line" key={line[0]}>
           {line.map((i) => (
-            <span key={i} className="word" data-word={i} tabIndex={ayah.words[i][2] ? undefined : 0} style={{ paddingInline: metrics.gap / 2 }}>
+            <span key={i} className={wordClass(i)} data-word={i} tabIndex={ayah.words[i][2] ? undefined : 0} style={{ paddingInline: metrics.gap / 2 }}>
               {ayah.words[i][0]}
             </span>
           ))}
