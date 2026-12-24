@@ -1,0 +1,315 @@
+:root {
+  --bg: #121110;
+  --ink: #cdc6b9;
+  --soft: #989082;
+  --rule: #2a2723;
+  --accent: #dcae63;
+  color-scheme: dark;
+}
+[data-theme='cream'] {
+  --bg: #f4ecd8;
+  --ink: #33291c;
+  --soft: #6e5f49;
+  --rule: #e0d4b8;
+  --accent: #8f4a17;
+  color-scheme: light;
+}
+[data-theme='forest'] {
+  --bg: #15211d;
+  --ink: #cdd2c3;
+  --soft: #8d9a8c;
+  --rule: #263630;
+  --accent: #dcb56c;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+html {
+  background: var(--bg);
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: 'Vazirmatn Variable', Tahoma, sans-serif;
+  line-height: 1.7;
+  transition:
+    background-color 0.3s,
+    color 0.3s;
+  -webkit-tap-highlight-color: transparent;
+}
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+[lang='ar'] {
+  font-family: 'Uthman Taha Hafs', 'Vazirmatn Variable', serif;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ——— فهرست سوره‌ها ——— */
+
+.home {
+  max-width: 68rem;
+  margin-inline: auto;
+  padding: max(1.25rem, env(safe-area-inset-top)) 1.25rem max(2rem, env(safe-area-inset-bottom));
+  animation: appear 0.3s ease-out;
+}
+.home-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.home-head h1 {
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+.themes {
+  display: flex;
+  margin-inline-end: -0.375rem;
+}
+.theme {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+}
+.theme span {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 0.875rem;
+  line-height: 1;
+  box-shadow: 0 0 0 1px var(--soft);
+}
+.theme[aria-checked='true'] span {
+  box-shadow:
+    0 0 0 3px var(--bg),
+    0 0 0 5px var(--accent);
+}
+
+.surahs {
+  list-style: none;
+  padding: 0;
+  margin-top: 1.25rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  column-gap: 2.5rem;
+}
+.surahs li {
+  border-bottom: 1px solid var(--rule);
+}
+.surahs button {
+  width: 100%;
+  min-height: 4.25rem;
+  display: grid;
+  grid-template-columns: 2.25rem 1fr auto;
+  align-items: center;
+  gap: 0.5rem;
+  text-align: start;
+}
+.surah-n,
+.surah-name {
+  color: var(--accent);
+}
+.surah-name {
+  font-size: 1.75rem;
+  line-height: 1.6;
+}
+.surah-count {
+  color: var(--soft);
+  font-size: 0.9375rem;
+}
+
+/* ——— صفحهٔ آیه ——— */
+
+.reader {
+  position: fixed;
+  inset: 0 0 auto;
+  height: 100vh;
+  height: 100svh;
+  overflow: hidden;
+  overscroll-behavior: none;
+  animation: appear 0.35s ease-out;
+}
+:root:fullscreen .reader {
+  height: 100dvh;
+}
+/* همهٔ لمس‌ها دست خود برنامه است؛ مرورگر نه اسکرول می‌کند و نه متن را انتخاب. */
+.stage {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.track {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+}
+.panel {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  contain: layout style;
+}
+.line {
+  display: flex;
+  justify-content: center;
+  white-space: nowrap;
+}
+.word {
+  display: block;
+  cursor: grab;
+  transition:
+    transform 0.32s cubic-bezier(0.2, 0.9, 0.25, 1.15),
+    opacity 0.2s,
+    color 0.2s;
+}
+.end,
+.more {
+  color: var(--soft);
+}
+/* با قلم فارسی، تا با متن آیه اشتباه نشود */
+.more {
+  font-family: 'Vazirmatn Variable', Tahoma, sans-serif;
+  text-align: center;
+}
+.pulling .word,
+.pulling .end,
+.pulling .more {
+  opacity: 0.35;
+}
+.pulling .word.pulled {
+  opacity: 1;
+  color: var(--accent);
+  cursor: grabbing;
+  transition:
+    opacity 0.2s,
+    color 0.2s;
+}
+
+/* فاصلهٔ میان لبهٔ بالای گوشی و آیه؛ ترجمه درست وسط آن می‌نشیند. */
+.above {
+  position: absolute;
+  inset: 0 0 auto;
+  padding: env(safe-area-inset-top) 3.75rem 0;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  pointer-events: none;
+}
+.above > * {
+  grid-area: 1 / 1;
+}
+.gloss {
+  font-size: 1.625rem;
+  font-weight: 500;
+  line-height: 1.5;
+  text-wrap: balance;
+  opacity: 0;
+  transform: translateY(8px);
+  transition:
+    opacity 0.18s,
+    transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.gloss.on {
+  opacity: 1;
+  transform: none;
+}
+/* توضیح افزوده: کوچک‌تر و کم‌رنگ‌تر از معنی، و تا بشود یک‌تکه در یک خط */
+.gloss .note {
+  display: inline-block;
+  font-size: 0.72em;
+  font-weight: 400;
+  color: var(--soft);
+}
+.hints {
+  max-width: 19rem;
+  color: var(--soft);
+  text-wrap: balance;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.hints.on {
+  opacity: 1;
+}
+.hints p + p {
+  margin-top: 0.5rem;
+}
+
+.back {
+  position: absolute;
+  top: max(0.5rem, env(safe-area-inset-top));
+  inset-inline-start: 0.5rem;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  color: var(--soft);
+}
+.where {
+  position: absolute;
+  inset: auto 0 max(1rem, env(safe-area-inset-bottom));
+  display: flex;
+  justify-content: center;
+  align-items: baseline;
+  gap: 1rem;
+  color: var(--soft);
+  font-size: 0.9375rem;
+  pointer-events: none;
+}
+.where [lang='ar'] {
+  font-size: 1.125rem;
+}
+.failed {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 0.75rem;
+}
+.failed button {
+  min-height: 44px;
+  padding-inline: 1.25rem;
+  color: var(--accent);
+}
+
+@media (hover: hover) {
+  .surahs button:hover .surah-name,
+  .back:hover {
+    color: var(--ink);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+  }
+}

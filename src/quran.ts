@@ -1,0 +1,36 @@
+import hafsUrl from 'kfgqpc-uthmanic-script-hafs-regular/arabic.otf?url'
+import surahList from './data/surahs.json'
+
+/** joined یعنی این کلمه با کلمهٔ قبل یک ترکیب است و معنی‌شان یکی است: «أم الكتاب». */
+export type Word = [arabic: string, persian: string, joined?: 1]
+export interface Ayah {
+  n: number
+  end: string
+  words: Word[]
+}
+
+export const surahs = surahList
+export const QURAN_FONT = 'Uthman Taha Hafs'
+
+export const fa = (n: number) => n.toLocaleString('fa-IR')
+
+/** قلم عثمان طاها را بار می‌کند؛ اندازه‌گیری کلمه‌ها فقط بعد از این درست است. */
+let font: Promise<unknown> | undefined
+export function loadQuranFont() {
+  font ??= new FontFace(QURAN_FONT, `url(${hafsUrl})`)
+    .load()
+    .then((face) => document.fonts.add(face))
+    .catch((e) => {
+      font = undefined
+      throw e
+    })
+  return font
+}
+
+// هر سوره پروندهٔ جداست و فقط وقتی باز شود دانلود می‌شود.
+const files = import.meta.glob<Ayah[]>('./data/surah-*.json', { import: 'default' })
+
+export async function loadSurah(surah: number): Promise<Ayah[]> {
+  const [ayahs] = await Promise.all([files[`./data/surah-${surah}.json`](), loadQuranFont()])
+  return ayahs
+}

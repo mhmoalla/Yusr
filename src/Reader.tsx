@@ -1,0 +1,355 @@
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { FocusEvent, PointerEvent } from 'react'
+import { flushSync } from 'react-dom'
+import { metricsFor, paginate, type Metrics, type Page } from './layout'
+import { fa, loadSurah, surahs, type Ayah } from './quran'
+import { syncBrowserBar } from './themes'
+
+/**
+ * مثل ورق‌زدن مصحف: آیهٔ بعد سمت چپ است و با سوایپ به راست می‌آید (-1).
+ * مقدار 1 یعنی برعکس.
+ */
+const NEXT_SIDE = -1 as 1 | -1
+
+const SLOP = 8 // جابه‌جایی انگشت تا معلوم شود سوایپ است یا کشیدن کلمه
+const SHOW_AT = 22 // از این مقدار کشیدن به پایین، ترجمه می‌آید
+const HIDE_AT = 12
+
+type Gesture = {
+  id: number
+  x: number
+  y: number
+  mode: 'wait' | 'swipe' | 'pull' | 'none'
+  startOffset: number
+  /** کلمهٔ زیر انگشت و کلمه‌های هم‌ترکیبش؛ همه با هم پایین می‌آیند */
+  words: HTMLElement[]
+  trail: { x: number; t: number }[]
+}
+
+const learned = (key: string) => {
+  try {
+    return localStorage.getItem(key) === '1'
+  } catch {
+    return false
+  }
+}
+const learn = (key: string) => {
+  try {
+    localStorage.setItem(key, '1')
+  } catch {
+    // حالت خصوصی مرورگر: راهنما دفعهٔ بعد دوباره می‌آید
+  }
+}
+
+export function Reader(props: { surah: number; startAyah: number; onClose: () => void }) {
+  const { surah, startAyah, onClose } = props
+  const [ayahs, setAyahs] = useState<Ayah[]>()
+  const [failed, setFailed] = useState(false)
+  const [size, setSize] = useState<{ w: number; h: number }>()
+  const stage = useRef<HTMLDivElement>(null)
+
+  const load = useCallback(() => {
+    setFailed(false)
+    loadSurah(surah).then(setAyahs, () => setFailed(true))
+  }, [surah])
+  useEffect(load, [load])
+  useEffect(syncBrowserBar, [])
+
+  useLayoutEffect(() => {
+    const el = stage.current!
+    const read = () =>
+      setSize((s) =>
+        s?.w === el.clientWidth && s.h === el.clientHeight ? s : { w: el.clientWidth, h: el.clientHeight },
+      )
+    read()
+    const ro = new ResizeObserver(read)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
+  return (
+    <main className="reader" ref={stage}>
+      {ayahs && size && size.w > 0 && (
+        <Pager surah={surah} ayahs={ayahs} size={size} startAyah={startAyah} />
+      )}
+      {failed && (
+        <div className="failed" role="alert">
+          <p>سوره بار نشد. اینترنت را بررسی کن.</p>
+          <button type="button" onClick={load}>
+            دوباره
+          </button>
+        </div>
+      )}
+      <button type="button" className="back" aria-label="فهرست سوره‌ها" onClick={onClose}>
+        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+          <path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+    </main>
+  )
+}
+
+function Pager(props: { surah: number; ayahs: Ayah[]; size: { w: number; h: number }; startAyah: number }) {
+  const { surah, ayahs, size, startAyah } = props
+  const metrics = useMemo(() => metricsFor(size.w, size.h), [size])
+  const pages = useMemo(() => paginate(ayahs, metrics), [ayahs, metrics])
+
+  // جای کاربر با «آیه و کلمه» نگه داشته می‌شود تا با چرخش گوشی گم نشود.
+  const [pos, setPos] = useState(() => ({
+    ayah: Math.min(ayahs.length, Math.max(1, startAyah)),
+    word: 0,
+  }))
+  const index = useMemo(
+    () => pages.findIndex((p) => p.ayah === pos.ayah && pos.word >= p.first && pos.word <= p.last),
+    [pages, pos],
+  )
+  const page = pages[index]
+
+  const track = useRef<HTMLDivElement>(null)
+  const gesture = useRef<Gesture | null>(null)
+  const [gloss, setGloss] = useState({ text: '', on: false })
+  const [hints, setHints] = useState(() => ({ pull: !learned('learned-pull'), swipe: !learned('learned-swipe') }))
+
+  useEffect(() => {
+    history.replaceState(history.state, '', `#/${surah}/${pos.ayah}`)
+  }, [surah, pos.ayah])
+
+  const readOffset = () => new DOMMatrixReadOnly(getComputedStyle(track.current!).transform).m41
+  const moveTrack = (x: number, ms = 0) => {
+    const el = track.current!
+    el.style.transition = ms ? `transform ${ms}ms cubic-bezier(0.22, 0.8, 0.24, 1)` : 'none'
+    el.style.transform = `translate3d(${x}px, 0, 0)`
+  }
+
+  const settle = (delta: number, speed = 0) => {
+    const next = pages[index + delta]
+    let from = readOffset()
+    if (delta && next) {
+      flushSync(() => {
+        setPos({ ayah: next.ayah, word: next.first })
+        setGloss((g) => ({ ...g, on: false }))
+        if (hints.swipe) setHints((h) => ({ ...h, swipe: false }))
+      })
+      learn('learned-swipe')
+      // صفحه‌ها یک خانه جابه‌جا شدند؛ ریل همان‌قدر برعکس می‌رود تا پرشی دیده نشود.
+      from += delta * NEXT_SIDE * size.w
+      moveTrack(from)
+      track.current!.getBoundingClientRect()
+    }
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+    const ms = speed > 0 ? Math.min(420, Math.max(220, (Math.abs(from) / speed) * 1.6)) : 380
+    moveTrack(0, still ? 0 : ms)
+  }
+
+  const phraseAt = (target: Element) => {
+    const el = target.closest<HTMLElement>('[data-word]')
+    if (!el) return []
+    const { words } = ayahs[page.ayah - 1]
+    let from = Number(el.dataset.word)
+    let to = from
+    while (words[from][2]) from--
+    while (words[to + 1]?.[2]) to++
+    return [...el.closest('.ayah')!.querySelectorAll<HTMLElement>('[data-word]')].filter((w) => {
+      const i = Number(w.dataset.word)
+      return i >= from && i <= to
+    })
+  }
+
+  const releaseWords = (words: HTMLElement[]) => {
+    for (const el of words) {
+      el.classList.remove('pulled')
+      el.style.transform = ''
+    }
+    track.current?.classList.remove('pulling')
+  }
+
+  const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    if (gesture.current || !e.isPrimary || e.button !== 0) return
+    e.currentTarget.setPointerCapture(e.pointerId)
+    const startOffset = readOffset()
+    moveTrack(startOffset)
+    gesture.current = {
+      id: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      mode: 'wait',
+      startOffset,
+      words: phraseAt(e.target as Element),
+      trail: [{ x: e.clientX, t: e.timeStamp }],
+    }
+  }
+
+  const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    const g = gesture.current
+    if (!g || g.id !== e.pointerId) return
+    const dx = e.clientX - g.x
+    const dy = e.clientY - g.y
+
+    if (g.mode === 'wait') {
+      if (Math.hypot(dx, dy) < SLOP) return
+      if (Math.abs(dx) > Math.abs(dy)) g.mode = 'swipe'
+      else if (dy > 0 && g.words.length) {
+        g.mode = 'pull'
+        moveTrack(0, 200)
+        for (const el of g.words) el.classList.add('pulled')
+        track.current!.classList.add('pulling')
+      } else {
+        g.mode = 'none'
+        moveTrack(0, 200)
+      }
+    }
+
+    if (g.mode === 'swipe') {
+      g.trail.push({ x: e.clientX, t: e.timeStamp })
+      while (g.trail.length > 2 && e.timeStamp - g.trail[0].t > 90) g.trail.shift()
+      const toward = dx * NEXT_SIDE < 0 ? 1 : -1
+      moveTrack(g.startOffset + (pages[index + toward] ? dx : dx * 0.25))
+    } else if (g.mode === 'pull') {
+      // کلمه با کمی مقاومت دنبال انگشت می‌آید و از خط خودش زیاد دور نمی‌شود.
+      const pull = Math.max(0, dy)
+      const max = metrics.lineHeight * 0.32
+      const y = max * (1 - Math.exp(-pull / (max * 1.6)))
+      for (const el of g.words) el.style.transform = `translate3d(0, ${y}px, 0)`
+      if (pull >= SHOW_AT) {
+        const text = ayahs[page.ayah - 1].words[Number(g.words[0].dataset.word)][1]
+        if (!gloss.on || gloss.text !== text) setGloss({ text, on: true })
+        learn('learned-pull')
+      } else if (pull < HIDE_AT && gloss.on) setGloss((s) => ({ ...s, on: false }))
+    }
+  }
+
+  const onPointerEnd = (e: PointerEvent<HTMLDivElement>) => {
+    const g = gesture.current
+    if (!g || g.id !== e.pointerId) return
+    gesture.current = null
+
+    if (g.mode === 'pull') {
+      releaseWords(g.words)
+      if (gloss.on && hints.pull) setHints((h) => ({ ...h, pull: false }))
+      setGloss((s) => ({ ...s, on: false }))
+      return
+    }
+    if (g.mode === 'swipe' && e.type === 'pointerup') {
+      const dx = e.clientX - g.x
+      const first = g.trail[0]
+      const v = (e.clientX - first.x) / Math.max(1, e.timeStamp - first.t)
+      const flick = Math.abs(v) > 0.3 && Math.sign(v) === Math.sign(dx)
+      const far = Math.abs(dx) > size.w * 0.3 && Math.abs(v) < 0.3
+      settle(flick || far ? (dx * NEXT_SIDE < 0 ? 1 : -1) : 0, Math.abs(v))
+      return
+    }
+    settle(0)
+  }
+
+  const settleRef = useRef(settle)
+  settleRef.current = settle
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (gesture.current) return
+      if (e.key === 'ArrowRight') settleRef.current(NEXT_SIDE)
+      else if (e.key === 'ArrowLeft') settleRef.current(-NEXT_SIDE)
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [])
+
+  // با صفحه‌کلید: رفتن روی هر کلمه با Tab ترجمه‌اش را نشان می‌دهد.
+  const onFocus = (e: FocusEvent<HTMLDivElement>) => {
+    const el = e.target as HTMLElement
+    if (el.dataset.word === undefined || !el.matches(':focus-visible')) return
+    setGloss({ text: ayahs[page.ayah - 1].words[Number(el.dataset.word)][1], on: true })
+  }
+
+  const textTop = (size.h - page.lines.length * metrics.lineHeight) / 2
+  const showHints = !gloss.on && index === 0 && (hints.pull || hints.swipe)
+  const surahName = surahs[surah - 1].name
+
+  return (
+    <>
+      <div
+        className="stage"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerEnd}
+        onPointerCancel={onPointerEnd}
+        onContextMenu={(e) => e.preventDefault()}
+        onFocus={onFocus}
+        onBlur={() => !gesture.current && setGloss((g) => (g.on ? { ...g, on: false } : g))}
+      >
+        <div className="track" ref={track}>
+          {[-2, -1, 0, 1, 2].map((d) => {
+            const p = pages[index + d]
+            if (!p) return null
+            return (
+              <div
+                key={`${p.ayah}-${p.part}`}
+                className="panel"
+                inert={d !== 0}
+                style={{ transform: `translate3d(${d * NEXT_SIDE * size.w}px, 0, 0)` }}
+              >
+                <AyahText page={p} ayah={ayahs[p.ayah - 1]} metrics={metrics} />
+              </div>
+            )
+          })}
+        </div>
+      </div>
+
+      <div className="above" style={{ height: textTop }}>
+        <p className={gloss.on ? 'gloss on' : 'gloss'} aria-live="polite">
+          {gloss.text.split(/(\([^)]*\))/).map((part, i) =>
+            // داخل پرانتز، توضیحِ افزوده است نه معنی خود کلمه.
+            i % 2 ? (
+              <span className="note" key={i}>
+                {part}
+              </span>
+            ) : (
+              part
+            ),
+          )}
+        </p>
+        <div className={showHints ? 'hints on' : 'hints'} aria-hidden={!showHints}>
+          {hints.pull && <p>انگشتت را روی کلمه بگذار، به پایین بکش و نگه دار؛ معنی‌اش همین‌جا می‌آید.</p>}
+          {hints.swipe && <p>برای آیهٔ بعد، صفحه را به {NEXT_SIDE === 1 ? 'چپ' : 'راست'} بکش.</p>}
+        </div>
+      </div>
+
+      <p className="where">
+        <span lang="ar">{surahName}</span>
+        <span>
+          آیهٔ {fa(page.ayah)} از {fa(ayahs.length)}
+        </span>
+        {page.parts > 1 && (
+          <span>
+            بخش {fa(page.part + 1)} از {fa(page.parts)}
+          </span>
+        )}
+      </p>
+    </>
+  )
+}
+
+const AyahText = memo(function AyahText({ page, ayah, metrics }: { page: Page; ayah: Ayah; metrics: Metrics }) {
+  return (
+    <div className="ayah" lang="ar" style={{ fontSize: metrics.fontSize, lineHeight: `${metrics.lineHeight}px` }}>
+      {page.lines.map((line) => (
+        <div className="line" key={line[0]}>
+          {line.map((i) => (
+            <span key={i} className="word" data-word={i} tabIndex={ayah.words[i][2] ? undefined : 0} style={{ paddingInline: metrics.gap / 2 }}>
+              {ayah.words[i][0]}
+            </span>
+          ))}
+          {line.includes(ayah.words.length - 1) && (
+            <span className="end" style={{ paddingInline: metrics.gap / 2 }}>
+              {ayah.end}
+            </span>
+          )}
+          {page.part < page.parts - 1 && line.includes(page.last) && (
+            <span className="more" style={{ width: metrics.fontSize }} aria-label="ادامه دارد">
+              …
+            </span>
+          )}
+        </div>
+      ))}
+    </div>
+  )
+})
