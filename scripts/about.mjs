@@ -17,13 +17,16 @@ const MAX_QUESTION = 70
 const MAX_ANSWER = 450
 const MAX_QUESTIONS = 6 // صفحهٔ بلند خوانده نمی‌شود
 
+// node scripts/about.mjs --check 3 فقط همان سوره را می‌سنجد و چیزی نمی‌نویسد؛ برای وقتی که پرونده‌های دیگر نیمه‌کاره‌اند.
+const only = process.argv[2] === '--check' ? Number(process.argv[3]) : 0
+
 const json = async (url) => JSON.parse(await readFile(url, 'utf8'))
 const problems = []
 const done = []
 
 for (const file of (await readdir(DIR)).sort((a, b) => parseInt(a) - parseInt(b))) {
   const surah = Number(/^(\d+)\.json$/.exec(file)?.[1])
-  if (!surah) continue
+  if (!surah || (only && surah !== only)) continue
   const {
     place,
     placeNote = '',
@@ -107,6 +110,10 @@ if (problems.length) {
   process.exit(1)
 }
 for (const { surah, out } of done) {
+  if (only) {
+    console.log(`سورهٔ ${surah} درست است: ${out.sections?.length ?? 0} فصل، ${out.parts.length} بخش، ${out.qa.length} پرسش`)
+    continue
+  }
   await writeFile(new URL(`about-${surah}.json`, DATA), JSON.stringify(out))
   const chapters = out.sections ? `${out.sections.length} فصل، ` : ''
   console.log(`سورهٔ ${surah}: ${chapters}${out.parts.length} بخش، ${out.qa.length} پرسش`)
