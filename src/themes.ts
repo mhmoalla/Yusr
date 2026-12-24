@@ -2,7 +2,7 @@
 export const themes = [
   { id: 'night', name: 'مشکی', bg: '#121110', ink: '#cdc6b9' },
   { id: 'cream', name: 'کرم', bg: '#f4ecd8', ink: '#33291c' },
-  { id: 'forest', name: 'سبز تیره', bg: '#15211d', ink: '#cdd2c3' },
+  { id: 'forest', name: 'سبز تیره', bg: '#0d291f', ink: '#f0ead8' },
 ] as const
 
 export type ThemeId = (typeof themes)[number]['id']

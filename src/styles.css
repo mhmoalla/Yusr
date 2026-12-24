@@ -7,6 +7,9 @@
   /* رنگ نقطهٔ زیر عبارت‌ها: توضیح و شأن نزول */
   --explain: #6db7d6;
   --nozul: #e8944a;
+  /* طاق صفحهٔ اول: خط‌ها و زمینهٔ بیرون طاق */
+  --gold: #a88a58;
+  --corner: #1d1a16;
   color-scheme: dark;
 }
 [data-theme='cream'] {
@@ -17,16 +20,20 @@
   --accent: #8f4a17;
   --explain: #1f7fa3;
   --nozul: #c2560c;
+  --gold: #ad8242;
+  --corner: #e9dcbc;
   color-scheme: light;
 }
 [data-theme='forest'] {
-  --bg: #15211d;
-  --ink: #cdd2c3;
-  --soft: #8d9a8c;
-  --rule: #263630;
-  --accent: #dcb56c;
+  --bg: #0d291f;
+  --ink: #f0ead8;
+  --soft: #b4bba9;
+  --rule: #2d473b;
+  --accent: #edcd96;
   --explain: #74bfe0;
   --nozul: #ee9a52;
+  --gold: #b7a26e;
+  --corner: #163329;
 }
 
 * {
@@ -73,52 +80,229 @@ button {
 /* ——— فهرست سوره‌ها ——— */
 
 .home {
+  /* عرض طاق؛ در صفحهٔ بزرگ از این بیشتر نمی‌شود */
+  --arch: min(100vw, 34rem);
+  isolation: isolate;
   max-width: 68rem;
   margin-inline: auto;
-  padding: max(1.25rem, env(safe-area-inset-top)) 1.25rem max(2rem, env(safe-area-inset-bottom));
+  padding: env(safe-area-inset-top) 1.25rem max(2rem, env(safe-area-inset-bottom));
   animation: appear 0.3s ease-out;
 }
-.home-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
+/* نسبت به خود صفحه جا می‌گیرد تا زمینه‌اش از لبه تا لبه برسد. */
+.arch {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -1;
+  padding-top: env(safe-area-inset-top);
+  background: var(--corner);
 }
-.home-head h1 {
-  font-size: 1.5rem;
-  font-weight: 700;
+.arch::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--gold);
+  opacity: 0.16;
+  mask: url('./crackle.svg') 0 0 / 130px;
+}
+/* در صفحهٔ پهن، پای طاق با یک خط تا دو لبهٔ صفحه می‌رود. */
+.arch::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 1.5px;
+  background: var(--gold);
+}
+.arch svg {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: var(--arch);
+  overflow: visible;
+  margin-inline: auto;
+}
+.arch-inside {
+  fill: var(--bg);
+}
+.arch-line {
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.arch-gold {
+  fill: var(--gold);
 }
 
+.home-head {
+  position: relative;
+  height: calc(var(--arch) * 0.297);
+}
+/* وسط اسم روی خط‌های دو طرفش است. */
+.home-head h1 {
+  position: absolute;
+  inset: 82.5% 0 auto;
+  translate: 0 -50%;
+  font-size: calc(var(--arch) * 0.096);
+  font-weight: 400;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.theme-menu {
+  position: absolute;
+  top: 0.25rem;
+  inset-inline-end: -11px;
+}
+.theme-button {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  color: var(--soft);
+}
+.theme-button[aria-expanded='true'] {
+  color: var(--accent);
+}
+.theme-menu svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.theme-button path {
+  fill: currentColor;
+}
+.theme-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+}
 .themes {
-  display: flex;
-  margin-inline-end: -0.375rem;
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  inset-inline-end: 11px;
+  z-index: 2;
+  width: 11rem;
+  padding: 0.375rem;
+  background: color-mix(in srgb, var(--ink) 8%, var(--bg));
+  border: 1px solid var(--rule);
+  border-radius: 1rem;
+  box-shadow: 0 0.75rem 2rem rgb(0 0 0 / 0.3);
+  animation: appear 0.15s ease-out;
 }
 .theme {
+  width: 100%;
+  min-height: 44px;
+  padding-inline: 0.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.theme-color {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--soft);
+}
+.theme svg {
+  margin-inline-start: auto;
+  color: var(--accent);
+}
+
+.search {
+  max-width: 28rem;
+  height: 3rem;
+  margin: 1rem auto 0;
+  padding-inline-start: 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  color: var(--soft);
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ink) 28%, transparent);
+  border-radius: 1.5rem;
+  transition: border-color 0.2s;
+}
+.search:focus-within {
+  border-color: var(--accent);
+}
+.search svg {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+}
+.search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  /* کمتر از ۱۶ پیکسل، آیفون موقع نوشتن صفحه را بزرگ می‌کند. */
+  font: inherit;
+  font-size: 1.0625rem;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  outline: 0;
+  appearance: none;
+}
+.search input::placeholder {
+  color: var(--soft);
+  opacity: 1;
+}
+.search input::-webkit-search-cancel-button {
+  display: none;
+}
+.search button {
+  flex: none;
   width: 44px;
   height: 44px;
   display: grid;
   place-items: center;
 }
-.theme span {
-  width: 30px;
-  height: 30px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  font-size: 0.875rem;
-  line-height: 1;
-  box-shadow: 0 0 0 1px var(--soft);
+.resume {
+  width: 100%;
+  max-width: 28rem;
+  min-height: 3rem;
+  margin: 0.5rem auto 0;
+  padding-inline: 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  text-align: start;
 }
-.theme[aria-checked='true'] span {
-  box-shadow:
-    0 0 0 3px var(--bg),
-    0 0 0 5px var(--accent);
+.resume svg {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: var(--accent);
+}
+.resume-place {
+  margin-inline-start: auto;
+  color: var(--accent);
+}
+.resume-place [lang='ar'] {
+  margin-inline-end: 0.25rem;
+  font-size: 1.25rem;
+  line-height: 1.5;
+}
+.no-surah:not(:empty) {
+  margin-top: 2.5rem;
+  color: var(--soft);
+  text-align: center;
 }
 
 .surahs {
   list-style: none;
   padding: 0;
-  margin-top: 1.25rem;
+  margin-top: 0.75rem;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
   column-gap: 2.5rem;
@@ -432,6 +616,7 @@ button {
 
 @media (hover: hover) {
   .surahs button:hover .surah-name,
+  .theme-button:hover,
   .back:hover {
     color: var(--ink);
   }

@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { FocusEvent, PointerEvent, ReactNode } from 'react'
 import { flushSync } from 'react-dom'
+import { rememberPlace } from './lastRead'
 import { metricsFor, paginate, type Metrics, type Page } from './layout'
 import { fa, loadSurah, surahs, type Ayah, type Note } from './quran'
 import { syncBrowserBar } from './themes'
@@ -145,6 +146,8 @@ function Pager(props: { surah: number; ayahs: Ayah[]; size: { w: number; h: numb
         if (hints.swipe) setHints((h) => ({ ...h, swipe: false }))
       })
       learn('learned-swipe')
+      // فقط با ورق زدن ثبت می‌شود؛ سر زدن به یک سوره جای خواندن را عوض نمی‌کند.
+      rememberPlace({ surah, ayah: next.ayah })
       // صفحه‌ها یک خانه جابه‌جا شدند؛ ریل همان‌قدر برعکس می‌رود تا پرشی دیده نشود.
       from += delta * NEXT_SIDE * size.w
       moveTrack(from)

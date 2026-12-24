@@ -19,8 +19,8 @@ export function App() {
     return () => removeEventListener('popstate', sync)
   }, [])
 
-  const open = (surah: number) => {
-    history.pushState({ fromList: true }, '', `#/${surah}/1`)
+  const open = (surah: number, ayah = 1) => {
+    history.pushState({ fromList: true }, '', `#/${surah}/${ayah}`)
     setRoute(readRoute())
   }
 
