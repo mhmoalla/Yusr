@@ -4,6 +4,9 @@
   --soft: #989082;
   --rule: #2a2723;
   --accent: #dcae63;
+  /* رنگ نقطهٔ زیر عبارت‌ها: توضیح و شأن نزول */
+  --explain: #6db7d6;
+  --nozul: #e8944a;
   color-scheme: dark;
 }
 [data-theme='cream'] {
@@ -12,6 +15,8 @@
   --soft: #6e5f49;
   --rule: #e0d4b8;
   --accent: #8f4a17;
+  --explain: #1f7fa3;
+  --nozul: #c2560c;
   color-scheme: light;
 }
 [data-theme='forest'] {
@@ -20,6 +25,8 @@
   --soft: #8d9a8c;
   --rule: #263630;
   --accent: #dcb56c;
+  --explain: #74bfe0;
+  --nozul: #ee9a52;
 }
 
 * {
@@ -189,23 +196,30 @@ button {
     opacity 0.2s,
     color 0.2s;
 }
-/* خط کم‌رنگ زیر عبارتی که توضیح دارد؛ از اول تا آخر عبارت پیوسته است. */
+/* نقطهٔ رنگی زیر عبارتی که توضیح یا شأن نزول دارد؛ پایین‌تر از نقطه و زیر حرف‌ها. */
 .noted {
   position: relative;
+  display: flex;
 }
-.noted::after {
-  content: '';
+.dots {
   position: absolute;
-  inset: auto 0 0.2em;
-  height: 1.5px;
-  background: var(--soft);
-  opacity: 0.45;
+  inset: auto 0 0.04em;
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  pointer-events: none;
 }
-.noted.first::after {
-  inset-inline-start: 0.13em;
+.dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  opacity: 0.75;
 }
-.noted.last::after {
-  inset-inline-end: 0.13em;
+.dot-explain {
+  background: var(--explain);
+}
+.dot-nozul {
+  background: var(--nozul);
 }
 .end,
 .more {
@@ -289,16 +303,26 @@ button {
     opacity 0.18s,
     transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.explain.on {
+.explain[data-on='true'] {
   opacity: 1;
   transform: none;
+}
+/* متن ادامه دارد */
+.explain.cut {
+  align-self: start;
+  overflow: hidden;
+  mask-image: linear-gradient(#000 55%, transparent);
 }
 .explain p + p {
   margin-top: 0.3em;
 }
-.nozul {
-  color: var(--accent);
+.nozul,
+.tafsir {
+  color: var(--nozul);
   font-weight: 700;
+}
+.tafsir {
+  color: var(--explain);
 }
 /* توضیح در کل صفحه، برای خواندن با تمرکز؛ از پایین بالا می‌آید. */
 .full {
@@ -352,9 +376,6 @@ button {
   text-wrap: balance;
   opacity: 0;
   transition: opacity 0.2s;
-}
-.below .hints {
-  max-width: 24rem;
 }
 .hints.on {
   opacity: 1;

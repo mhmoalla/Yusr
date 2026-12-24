@@ -2,13 +2,13 @@
 //
 // هر مورد توضیح (fa)، شأن نزول (nozul) یا هر دو را دارد و با متن عربی به آیه وصل است،
 // نه با شمارهٔ کلمه. اگر متن در آیه نباشد، دو مورد روی یک کلمه بیفتند یا متن بلند باشد،
-// چیزی ساخته نمی‌شود. با --list عبارت‌هایی که زیرشان خط می‌آید چاپ می‌شود.
+// چیزی ساخته نمی‌شود. با --list عبارت‌هایی که زیرشان نقطه می‌آید چاپ می‌شود.
 import { readFile, writeFile } from 'node:fs/promises'
 import { bare } from './rules.mjs'
 
 const DATA = new URL('../src/data/', import.meta.url)
 const MAX = 175 // بیشتر از این در فاصلهٔ زیر آیه جا نمی‌شود
-const MAX_BOTH = 210 // شأن نزول و توضیح روی هم
+const MAX_BOTH = 240 // شأن نزول و توضیح روی هم؛ اگر جا نشود بقیه‌اش در حالت تمام‌صفحه دیده می‌شود
 
 const json = async (url) => JSON.parse(await readFile(url, 'utf8'))
 const list = await json(new URL('explain.json', import.meta.url))

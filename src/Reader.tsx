@@ -121,7 +121,6 @@ function Pager(props: { surah: number; ayahs: Ayah[]; size: { w: number; h: numb
   const [hints, setHints] = useState(() => ({
     pull: !learned('learned-pull'),
     swipe: !learned('learned-swipe'),
-    lift: !learned('learned-lift'),
   }))
 
   useEffect(() => {
@@ -276,7 +275,6 @@ function Pager(props: { surah: number; ayahs: Ayah[]; size: { w: number; h: numb
           if (!note.on) openNote(g.note!)
           if (pull >= g.fullAt) setFull(true)
           else if (pull < g.fullAt - 40) setFull(false)
-          learn('learned-lift')
         } else if (pull < HIDE_AT && note.on) setNote((n) => ({ ...n, on: false }))
       } else if (pull >= SHOW_AT) {
         const text = ayahs[page.ayah - 1].words[Number(g.words[0].dataset.word)][1]
@@ -302,7 +300,6 @@ function Pager(props: { surah: number; ayahs: Ayah[]; size: { w: number; h: numb
       // دست جلوی پایین صفحه را می‌گیرد؛ پس توضیح می‌ماند تا انگشت دوباره به صفحه بخورد.
       for (const el of g.words) el.style.transform = ''
       held.current = g.words
-      if (hints.lift) setHints((h) => ({ ...h, lift: false }))
       return
     }
     if (g.mode === 'swipe' && e.type === 'pointerup') {
@@ -351,21 +348,25 @@ function Pager(props: { surah: number; ayahs: Ayah[]; size: { w: number; h: numb
 
   const textTop = (size.h - page.lines.length * metrics.lineHeight) / 2
   const showHints = !gloss.on && index === 0 && (hints.pull || hints.swipe)
-  // راهنمای دوم وقتی می‌آید که کاربر پایین کشیدن را یاد گرفته باشد؛ هر بار یک چیز.
-  const showLiftHint =
-    !note.on &&
-    hints.lift &&
-    !hints.pull &&
-    !!ayahs[page.ayah - 1].notes?.some((n) => n.from <= page.last && n.to >= page.first)
   const surahName = surahs[surah - 1].name
 
   // توضیح بلند در گوشی کوچک: قلم تا جایی ریز می‌شود که متن در جایش جا شود.
   const glossBox = useRef<HTMLParagraphElement>(null)
   const noteBox = useRef<HTMLDivElement>(null)
   const fullBox = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => fitFont(glossBox.current!, textTop, 16), [gloss.text, size, textTop])
   useLayoutEffect(() => {
-    fitFont(noteBox.current!, textTop, 13)
+    fitFont(glossBox.current!, textTop, 16)
+  }, [gloss.text, size, textTop])
+  useLayoutEffect(() => {
+    // متنی که با قلم خوانا جا نشود پایینش محو می‌شود؛ با بیشتر بالا کشیدن همه‌اش دیده می‌شود.
+    const el = noteBox.current!
+    el.classList.remove('cut')
+    el.style.maxHeight = ''
+    const room = fitFont(el, textTop, 16)
+    if (el.offsetHeight > room) {
+      el.classList.add('cut')
+      el.style.maxHeight = `${room}px`
+    }
     fitFont(fullBox.current!, size.h, 15)
   }, [note.text, note.nozul, size, textTop])
 
@@ -419,15 +420,12 @@ function Pager(props: { surah: number; ayahs: Ayah[]; size: { w: number; h: numb
       </div>
 
       <div className="below" style={{ height: textTop }}>
-        <div ref={noteBox} className={note.on ? 'explain on' : 'explain'} aria-live="polite">
+        <div ref={noteBox} className="explain" data-on={note.on} aria-live="polite">
           <NoteText nozul={note.nozul} text={note.text} />
-        </div>
-        <div className={showLiftHint ? 'hints on' : 'hints'} aria-hidden={!showLiftHint}>
-          {hints.lift && <p>عبارتی که زیرش خط کم‌رنگ دارد را بالا بکش؛ توضیحش همین‌جا می‌آید. بیشتر بکشی، کل صفحه را می‌گیرد.</p>}
         </div>
       </div>
 
-      <p className={note.on || (showLiftHint && textTop < 160) ? 'where off' : 'where'}>
+      <p className={note.on ? 'where off' : 'where'}>
         <span lang="ar">{surahName}</span>
         <span>
           آیهٔ {fa(page.ayah)} از {fa(ayahs.length)}
@@ -451,13 +449,14 @@ function Pager(props: { surah: number; ayahs: Ayah[]; size: { w: number; h: numb
   )
 }
 
-/** قلم el را تا min ریز می‌کند تا در room (منهای حاشیهٔ جعبه‌اش) جا شود. */
+/** قلم el را تا min ریز می‌کند تا در room (منهای حاشیهٔ جعبه‌اش) جا شود؛ جای خالص را برمی‌گرداند. */
 function fitFont(el: HTMLElement, room: number, min: number) {
   const { paddingTop, paddingBottom } = getComputedStyle(el.parentElement!)
   room -= parseFloat(paddingTop) + parseFloat(paddingBottom)
   el.style.fontSize = ''
   for (let size = parseFloat(getComputedStyle(el).fontSize); el.offsetHeight > room && size > min; size--)
     el.style.fontSize = `${size - 1}px`
+  return room
 }
 
 function NoteText({ nozul, text }: { nozul: string; text: string }) {
@@ -468,7 +467,12 @@ function NoteText({ nozul, text }: { nozul: string; text: string }) {
           <b className="nozul">شأن نزول:</b> {nozul}
         </p>
       )}
-      {text && <p>{text}</p>}
+      {text && (
+        <p>
+          {nozul && <b className="tafsir">توضیح: </b>}
+          {text}
+        </p>
+      )}
     </>
   )
 }
@@ -522,20 +526,37 @@ function FullNote(props: { open: boolean; onDrop: () => void; children: ReactNod
 }
 
 const AyahText = memo(function AyahText({ page, ayah, metrics }: { page: Page; ayah: Ayah; metrics: Metrics }) {
-  const wordClass = (i: number) => {
-    const n = ayah.notes?.find((n) => i >= n.from && i <= n.to)
-    if (!n) return 'word'
-    return `word noted${i === n.from ? ' first' : ''}${i === n.to ? ' last' : ''}`
+  const noteOf = (i: number) => ayah.notes?.find((n) => i >= n.from && i <= n.to)
+  // عبارتی که در دو خط افتاده یک نشانه دارد، در خطی که کلمه‌های بیشتری از آن هست.
+  const markedLine = (n: Note) => {
+    const count = page.lines.map((line) => line.filter((i) => noteOf(i) === n).length)
+    return count.indexOf(Math.max(...count))
   }
+  const word = (i: number) => (
+    <span key={i} className="word" data-word={i} tabIndex={ayah.words[i][2] ? undefined : 0} style={{ paddingInline: metrics.gap / 2 }}>
+      {ayah.words[i][0]}
+    </span>
+  )
   return (
     <div className="ayah" lang="ar" style={{ fontSize: metrics.fontSize, lineHeight: `${metrics.lineHeight}px` }}>
-      {page.lines.map((line) => (
+      {page.lines.map((line, row) => (
         <div className="line" key={line[0]}>
-          {line.map((i) => (
-            <span key={i} className={wordClass(i)} data-word={i} tabIndex={ayah.words[i][2] ? undefined : 0} style={{ paddingInline: metrics.gap / 2 }}>
-              {ayah.words[i][0]}
-            </span>
-          ))}
+          {line.map((i, k) => {
+            const n = noteOf(i)
+            if (!n) return word(i)
+            if (k && noteOf(line[k - 1]) === n) return null
+            return (
+              <span className="noted" key={i}>
+                {line.filter((j) => noteOf(j) === n).map(word)}
+                {markedLine(n) === row && (
+                  <span className="dots">
+                    {n.nozul && <i className="dot-nozul" />}
+                    {n.text && <i className="dot-explain" />}
+                  </span>
+                )}
+              </span>
+            )
+          })}
           {line.includes(ayah.words.length - 1) && (
             <span className="end" style={{ paddingInline: metrics.gap / 2 }}>
               {ayah.end}
