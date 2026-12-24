@@ -467,6 +467,17 @@ button {
 .gloss .note.mid {
   display: inline;
 }
+/* معنی همهٔ آیه: یک جملهٔ بلند است، نه یک عبارت کوتاه */
+.gloss.whole {
+  font-size: 1.25rem;
+  font-weight: 400;
+  line-height: 1.7;
+  text-wrap: pretty;
+}
+.gloss.whole .note {
+  display: inline;
+  font-size: 0.85em;
+}
 /* فاصلهٔ میان آیه و لبهٔ پایین گوشی؛ جای توضیح عبارت */
 .below {
   position: absolute;
@@ -512,6 +523,24 @@ button {
 .tafsir {
   color: var(--explain);
 }
+/* این توضیح ادامه دارد؛ با بیشتر بالا کشیدن، در حالت تمام‌صفحه می‌آید */
+.more-sign {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.2rem;
+  color: var(--soft);
+  font-size: 0.8125em;
+}
+.more-sign svg {
+  width: 1.1em;
+  height: 1.1em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 /* توضیح در کل صفحه، برای خواندن با تمرکز؛ از پایین بالا می‌آید. */
 .full {
   position: absolute;
@@ -550,6 +579,43 @@ button {
   font-size: 1.35em;
   line-height: 1.8;
   text-align: center;
+  text-wrap: balance;
+}
+/* ادامهٔ توضیح: زیر جواب کوتاه، کمی کوچک‌تر تا جواب اصلی جلوتر بماند */
+.full-more {
+  margin-top: 0.9em;
+  padding-top: 0.9em;
+  border-top: 1px solid var(--rule);
+  font-size: 0.9em;
+}
+/* صفحهٔ معرفی سوره، پیش از آیهٔ اول */
+.intro {
+  width: min(100vw, 34rem);
+  padding: 0 1.75rem;
+  text-align: center;
+}
+.intro h2 {
+  color: var(--accent);
+  font-size: 3rem;
+  font-weight: 400;
+  line-height: 1.8;
+}
+.intro-count {
+  color: var(--soft);
+  font-size: 0.9375rem;
+}
+.intro-text {
+  margin-top: 1.5rem;
+  font-size: 1.125rem;
+  line-height: 1.9;
+  text-wrap: pretty;
+}
+.intro-text p + p {
+  margin-top: 0.5em;
+}
+.intro-hint {
+  margin-top: 2rem;
+  color: var(--soft);
   text-wrap: balance;
 }
 .full-hint {

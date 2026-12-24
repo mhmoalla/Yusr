@@ -3,11 +3,12 @@ import { surahs } from './quran'
 import { Reader } from './Reader'
 import { SurahList } from './SurahList'
 
-// نشانی‌ها: «#/» فهرست سوره‌ها، «#/2/15» آیهٔ ۱۵ سورهٔ ۲
+// نشانی‌ها: «#/» فهرست سوره‌ها، «#/2/15» آیهٔ ۱۵ سورهٔ ۲.
+// آیهٔ صفر یعنی اول سوره: صفحهٔ معرفی اگر سوره داشته باشد، وگرنه آیهٔ ۱.
 function readRoute() {
   const m = /^#\/(\d+)(?:\/(\d+))?/.exec(location.hash)
   const surah = Number(m?.[1])
-  return surahs.some((s) => s.id === surah) ? { surah, ayah: Number(m?.[2] ?? 1) } : null
+  return surahs.some((s) => s.id === surah) ? { surah, ayah: Number(m?.[2] ?? 0) } : null
 }
 
 export function App() {
@@ -19,7 +20,7 @@ export function App() {
     return () => removeEventListener('popstate', sync)
   }, [])
 
-  const open = (surah: number, ayah = 1) => {
+  const open = (surah: number, ayah = 0) => {
     history.pushState({ fromList: true }, '', `#/${surah}/${ayah}`)
     setRoute(readRoute())
   }
