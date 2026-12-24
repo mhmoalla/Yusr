@@ -3,7 +3,8 @@ import type { FocusEvent, PointerEvent, ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { rememberPlace } from './lastRead'
 import { metricsFor, paginate, type Metrics, type Page } from './layout'
-import { fa, loadSurah, surahs, type Ayah, type Note, type Surah } from './quran'
+import { NoteText } from './NoteText'
+import { fa, loadSurah, rangeLabel, surahs, type Ayah, type Note, type Part, type Surah } from './quran'
 import { syncBrowserBar } from './themes'
 
 /**
@@ -11,7 +12,6 @@ import { syncBrowserBar } from './themes'
  * مقدار 1 یعنی برعکس.
  */
 const NEXT_SIDE = -1 as 1 | -1
-const SWIPE_TO = NEXT_SIDE === 1 ? 'چپ' : 'راست'
 
 const SLOP = 8 // جابه‌جایی انگشت تا معلوم شود سوایپ است یا کشیدن کلمه
 const SHOW_AT = 22 // از این مقدار کشیدن، ترجمه (پایین) یا توضیح (بالا) می‌آید
@@ -32,6 +32,8 @@ type Gesture = {
   words: HTMLElement[]
   /** توضیحی که کلمهٔ زیر انگشت جزو آن است؛ با کشیدن به بالا می‌آید */
   note?: Note
+  /** انگشت روی هیچ کلمه‌ای نیست (شمارهٔ آیه یا جای خالی)؛ بالا کشیدنش جای آیه در سوره را می‌آورد */
+  blank: boolean
   trail: { x: number; t: number }[]
 }
 
@@ -49,9 +51,6 @@ const learn = (key: string) => {
     // حالت خصوصی مرورگر: راهنما دفعهٔ بعد دوباره می‌آید
   }
 }
-
-/** صفحهٔ معرفی سوره، پیش از آیهٔ اول؛ فقط برای سوره‌ای که معرفی دارد. */
-const INTRO: Page = { ayah: 0, part: 0, parts: 1, lines: [], first: 0, last: 0 }
 
 export function Reader(props: { surah: number; startAyah: number; onClose: () => void }) {
   const { surah, startAyah, onClose } = props
@@ -82,7 +81,7 @@ export function Reader(props: { surah: number; startAyah: number; onClose: () =>
   return (
     <main className="reader" ref={stage}>
       {data && size && size.w > 0 && (
-        <Pager surah={surah} ayahs={data.ayahs} intro={data.intro} size={size} startAyah={startAyah} />
+        <Pager surah={surah} ayahs={data.ayahs} parts={data.parts} size={size} startAyah={startAyah} />
       )}
       {failed && (
         <div className="failed" role="alert">
@@ -104,20 +103,17 @@ export function Reader(props: { surah: number; startAyah: number; onClose: () =>
 function Pager(props: {
   surah: number
   ayahs: Ayah[]
-  intro?: string
+  parts?: Part[]
   size: { w: number; h: number }
   startAyah: number
 }) {
-  const { surah, ayahs, intro, size, startAyah } = props
+  const { surah, ayahs, parts, size, startAyah } = props
   const metrics = useMemo(() => metricsFor(size.w, size.h), [size])
-  const pages = useMemo(() => {
-    const list = paginate(ayahs, metrics)
-    return intro ? [INTRO, ...list] : list
-  }, [ayahs, intro, metrics])
+  const pages = useMemo(() => paginate(ayahs, metrics), [ayahs, metrics])
 
   // جای کاربر با «آیه و کلمه» نگه داشته می‌شود تا با چرخش گوشی گم نشود.
   const [pos, setPos] = useState(() => ({
-    ayah: Math.min(ayahs.length, Math.max(intro ? 0 : 1, startAyah)),
+    ayah: Math.min(ayahs.length, Math.max(1, startAyah)),
     word: 0,
   }))
   const index = useMemo(
@@ -125,18 +121,25 @@ function Pager(props: {
     [pages, pos],
   )
   const page = pages[index]
+  /** بخشی از سوره که این آیه در آن است؛ ‎-1 اگر سوره بخش‌بندی نشده باشد */
+  const partIndex = parts?.findIndex((p) => page.ayah >= p.from && page.ayah <= p.to) ?? -1
+  const part = parts?.[partIndex]
 
   const track = useRef<HTMLDivElement>(null)
   const gesture = useRef<Gesture | null>(null)
   /** whole یعنی معنی همهٔ آیهٔ روی صفحه است، نه یک عبارت */
   const [gloss, setGloss] = useState({ text: '', on: false, whole: false })
-  /** full یعنی توضیح کل صفحه را گرفته است؛ more فقط همان‌جا دیده می‌شود */
-  const [note, setNote] = useState({ text: '', nozul: '', more: '', phrase: '', on: false, full: false })
+  /**
+   * آنچه زیر آیه می‌آید: توضیح یک عبارت، یا اگر part صفر یا بیشتر باشد، جای آیه در سوره.
+   * full یعنی کل صفحه را گرفته است.
+   */
+  const [note, setNote] = useState({ text: '', nozul: '', phrase: '', part: -1, on: false, full: false })
   /** عبارتی که توضیحش بعد از برداشتن انگشت هنوز روی صفحه است */
   const held = useRef<HTMLElement[]>([])
   const [hints, setHints] = useState(() => ({
     pull: !learned('learned-pull'),
     whole: !learned('learned-whole'),
+    part: !learned('learned-part'),
     swipe: !learned('learned-swipe'),
   }))
 
@@ -163,8 +166,7 @@ function Pager(props: {
       })
       learn('learned-swipe')
       // فقط با ورق زدن ثبت می‌شود؛ سر زدن به یک سوره جای خواندن را عوض نمی‌کند.
-      // رفتن از صفحهٔ معرفی به آیهٔ اول هم هنوز سر زدن است.
-      if (page.ayah && next.ayah) rememberPlace({ surah, ayah: next.ayah })
+      rememberPlace({ surah, ayah: next.ayah })
       // صفحه‌ها یک خانه جابه‌جا شدند؛ ریل همان‌قدر برعکس می‌رود تا پرشی دیده نشود.
       from += delta * NEXT_SIDE * size.w
       moveTrack(from)
@@ -223,14 +225,18 @@ function Pager(props: {
     setNote({
       text: n.text,
       nozul: n.nozul ?? '',
-      more: n.more ?? '',
       phrase: ayahs[page.ayah - 1].words
         .slice(n.from, n.to + 1)
         .map((w) => w[0])
         .join(' '),
+      part: -1,
       on: true,
       full: false,
     })
+  const openPart = () => {
+    setNote({ text: '', nozul: '', phrase: '', part: partIndex, on: true, full: false })
+    learn('learned-part')
+  }
   const setFull = (full: boolean) => setNote((n) => (n.full === full ? n : { ...n, full }))
   // با چرخش گوشی کلمه‌ها جابه‌جا می‌شوند.
   useEffect(closeNote, [size])
@@ -251,6 +257,7 @@ function Pager(props: {
       fullAt: Math.min(FULL_AT, size.h * 0.28, e.clientY * 0.7),
       words: el ? phraseAt(el) : [],
       note: el ? noteAt(el) : undefined,
+      blank: !el,
       trail: [{ x: e.clientX, t: e.timeStamp }],
     }
   }
@@ -266,7 +273,7 @@ function Pager(props: {
       // توضیحِ باز با هر لمسی بسته می‌شود، مگر این‌که کاربر بخواهد با بالا کشیدن بزرگش کند.
       const up = -dy > Math.abs(dx)
       const open = held.current
-      if (up && note.on && open.length && (!g.note || open.includes(g.words[0]))) {
+      if (up && note.on && (open.length || note.part >= 0) && (!g.note || open.includes(g.words[0]))) {
         g.mode = 'grow'
         moveTrack(0, 200)
         return
@@ -277,7 +284,7 @@ function Pager(props: {
         g.mode = 'pull'
         moveTrack(0, 200)
         holdWords(g.words)
-      } else if (dy > 0 && page.ayah) {
+      } else if (dy > 0) {
         // انگشت روی هیچ کلمه‌ای نیست: همهٔ کلمه‌های صفحه با هم پایین می‌آیند.
         g.mode = 'whole'
         moveTrack(0, 200)
@@ -288,6 +295,10 @@ function Pager(props: {
         moveTrack(0, 200)
         g.words = wordsBetween(g.words[0], g.note.from, g.note.to)
         holdWords(g.words)
+      } else if (dy < 0 && g.blank && part) {
+        // بالا کشیدنِ شمارهٔ آیه یا جای خالی: این آیه کجای سوره است. آیه کم‌رنگ نمی‌شود.
+        g.mode = 'lift'
+        moveTrack(0, 200)
       } else {
         g.mode = 'none'
         moveTrack(0, 200)
@@ -308,7 +319,7 @@ function Pager(props: {
       for (const el of g.words) el.style.transform = `translate3d(0, ${y}px, 0)`
       if (g.mode === 'lift') {
         if (pull >= SHOW_AT) {
-          if (!note.on) openNote(g.note!)
+          if (!note.on) g.note ? openNote(g.note) : openPart()
           if (pull >= g.fullAt) setFull(true)
           else if (pull < g.fullAt - 40) setFull(false)
         } else if (pull < HIDE_AT && note.on) setNote((n) => ({ ...n, on: false }))
@@ -338,6 +349,7 @@ function Pager(props: {
       // دست جلوی پایین صفحه را می‌گیرد؛ پس توضیح می‌ماند تا انگشت دوباره به صفحه بخورد.
       for (const el of g.words) el.style.transform = ''
       held.current = g.words
+      if (!g.note && hints.part) setHints((h) => ({ ...h, part: false }))
       return
     }
     if (g.mode === 'swipe' && e.type === 'pointerup') {
@@ -385,10 +397,14 @@ function Pager(props: {
   }
 
   const textTop = (size.h - page.lines.length * metrics.lineHeight) / 2
-  // راهنمای معنی همهٔ آیه بعد از یاد گرفتنِ معنی کلمه می‌آید، تا دو حرکت با هم گفته نشود.
+  // حرکت‌ها یکی‌یکی گفته می‌شوند: اول معنی کلمه، بعد معنی همهٔ آیه، بعد جای آیه در سوره.
   const wholeHint = hints.whole && !hints.pull
-  const showHints = !gloss.on && page.ayah === 1 && page.part === 0 && (hints.pull || wholeHint || hints.swipe)
+  const partHint = hints.part && !hints.pull && !hints.whole && !!part
+  const showHints =
+    !gloss.on && !note.on && page.ayah === 1 && page.part === 0 && (hints.pull || wholeHint || partHint || hints.swipe)
   const surahName = surahs[surah - 1].name
+  /** بخشی که الان زیر آیه یا در تمام‌صفحه نشان داده می‌شود */
+  const shown = parts?.[note.part]
 
   // توضیح بلند در گوشی کوچک: قلم تا جایی ریز می‌شود که متن در جایش جا شود.
   const glossBox = useRef<HTMLParagraphElement>(null)
@@ -408,7 +424,7 @@ function Pager(props: {
       el.style.maxHeight = `${room}px`
     }
     fitFont(fullBox.current!, size.h, 15)
-  }, [note.text, note.nozul, note.more, size, textTop])
+  }, [note.text, note.nozul, note.part, size, textTop])
 
   return (
     <>
@@ -433,11 +449,7 @@ function Pager(props: {
                 inert={d !== 0}
                 style={{ transform: `translate3d(${d * NEXT_SIDE * size.w}px, 0, 0)` }}
               >
-                {p.ayah ? (
-                  <AyahText page={p} ayah={ayahs[p.ayah - 1]} metrics={metrics} />
-                ) : (
-                  <Intro name={surahName} count={ayahs.length} text={intro!} hint={hints.swipe} />
-                )}
+                <AyahText page={p} ayah={ayahs[p.ayah - 1]} metrics={metrics} />
               </div>
             )
           })}
@@ -464,39 +476,46 @@ function Pager(props: {
         <div className={showHints ? 'hints on' : 'hints'} aria-hidden={!showHints}>
           {hints.pull && <p>انگشتت را روی کلمه بگذار، به پایین بکش و نگه دار؛ معنی‌اش همین‌جا می‌آید.</p>}
           {wholeHint && <p>شمارهٔ آیه را پایین بکش و نگه دار؛ معنی همهٔ آیه می‌آید.</p>}
-          {hints.swipe && <p>برای آیهٔ بعد، صفحه را به {SWIPE_TO} بکش.</p>}
+          {partHint && <p>شمارهٔ آیه را بالا بکش؛ می‌گوید این آیه کجای سوره است.</p>}
+          {hints.swipe && <p>برای آیهٔ بعد، صفحه را به {NEXT_SIDE === 1 ? 'چپ' : 'راست'} بکش.</p>}
         </div>
       </div>
 
       <div className="below" style={{ height: textTop }}>
         <div ref={noteBox} className="explain" data-on={note.on} aria-live="polite">
-          <NoteText nozul={note.nozul} text={note.text} />
-          {note.more && (
-            <p className="more-sign">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="m6 14 6-6 6 6" />
-              </svg>
-              بیشتر
-            </p>
-          )}
+          {shown ? <PartText part={shown} /> : <NoteText nozul={note.nozul} text={note.text} />}
         </div>
       </div>
 
-      <p className={note.on || !page.ayah ? 'where off' : 'where'}>
+      <p className={note.on ? 'where off' : 'where'}>
         <span lang="ar">{surahName}</span>
         <span>{fa(page.ayah)}</span>
+        {part && <span className="where-part">{part.title}</span>}
       </p>
 
       <FullNote open={note.full} onDrop={() => setFull(false)}>
         <div ref={fullBox} className="full-text">
-          <p className="full-phrase" lang="ar">
-            {note.phrase}
-          </p>
-          <NoteText nozul={note.nozul} text={note.text} />
-          {note.more && (
-            <div className="full-more">
-              <NoteText nozul="" text={note.more} />
+          {shown ? (
+            // سیاق: بخش قبل، همین بخش و بخش بعد
+            <div className="around">
+              {[-1, 0, 1].map((d) => {
+                const p = parts![note.part + d]
+                return (
+                  p && (
+                    <div key={p.from} className={d ? undefined : 'here'}>
+                      <PartText part={p} />
+                    </div>
+                  )
+                )
+              })}
             </div>
+          ) : (
+            <>
+              <p className="full-phrase" lang="ar">
+                {note.phrase}
+              </p>
+              <NoteText nozul={note.nozul} text={note.text} />
+            </>
           )}
         </div>
       </FullNote>
@@ -514,43 +533,15 @@ function fitFont(el: HTMLElement, room: number, min: number) {
   return room
 }
 
-/** نام کتاب در ابتدای هر خط توضیح: «نمونه: …» */
-const BOOK = /^((?:نمونه|المیزان):) /
-
-function NoteText({ nozul, text }: { nozul: string; text: string }) {
+/** یک بخش سوره: عنوان، آیه‌هایش، و این‌که چه می‌گوید و به قبلش چه ربطی دارد. */
+function PartText({ part }: { part: Part }) {
   return (
     <>
-      {nozul && (
-        <p>
-          <b className="nozul">شأن نزول:</b> {nozul}
-        </p>
-      )}
-      {text &&
-        text.split('\n').map((line) => {
-          const book = BOOK.exec(line)
-          return (
-            <p key={line}>
-              {book && <b className="tafsir">{book[1]} </b>}
-              {book ? line.slice(book[0].length) : line}
-            </p>
-          )
-        })}
+      <p>
+        <b className="part-title">{part.title}</b> <span className="part-range">{rangeLabel(part)}</span>
+      </p>
+      <p>{part.text}</p>
     </>
-  )
-}
-
-/** صفحهٔ پیش از آیهٔ اول: نام سوره و این‌که دربارهٔ چیست. */
-function Intro(props: { name: string; count: number; text: string; hint: boolean }) {
-  const { name, count, text, hint } = props
-  return (
-    <div className="intro">
-      <h2 lang="ar">{name}</h2>
-      <p className="intro-count">{fa(count)} آیه</p>
-      <div className="intro-text">
-        <NoteText nozul="" text={text} />
-      </div>
-      {hint && <p className="intro-hint">برای آیهٔ اول، صفحه را به {SWIPE_TO} بکش.</p>}
-    </div>
   )
 }
 

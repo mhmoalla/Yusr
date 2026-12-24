@@ -308,16 +308,40 @@ button {
   column-gap: 2.5rem;
 }
 .surahs li {
+  display: flex;
+  align-items: center;
   border-bottom: 1px solid var(--rule);
 }
-.surahs button {
-  width: 100%;
+.surahs li > button:first-child {
+  flex: 1;
+  min-width: 0;
   min-height: 4.25rem;
   display: grid;
   grid-template-columns: 2.25rem 1fr auto;
   align-items: center;
   gap: 0.5rem;
   text-align: start;
+}
+/* تعداد آیه به شکل دکمه: صفحهٔ «دربارهٔ سوره» را باز می‌کند */
+.surah-about {
+  flex: none;
+  min-height: 44px;
+  padding-inline: 0.75rem 0.5rem;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--soft);
+  font-size: 0.9375rem;
+  border: 1px solid var(--rule);
+  border-radius: 1.5rem;
+}
+.surah-about svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.75;
+  stroke-linecap: round;
 }
 .surah-n,
 .surah-name {
@@ -523,23 +547,14 @@ button {
 .tafsir {
   color: var(--explain);
 }
-/* این توضیح ادامه دارد؛ با بیشتر بالا کشیدن، در حالت تمام‌صفحه می‌آید */
-.more-sign {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 0.2rem;
-  color: var(--soft);
-  font-size: 0.8125em;
+/* بخش سوره: عنوان، و کم‌رنگ‌تر کنارش این‌که کدام آیه‌هاست */
+.part-title {
+  color: var(--accent);
+  font-weight: 600;
 }
-.more-sign svg {
-  width: 1.1em;
-  height: 1.1em;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+.part-range {
+  color: var(--soft);
+  font-size: 0.85em;
 }
 /* توضیح در کل صفحه، برای خواندن با تمرکز؛ از پایین بالا می‌آید. */
 .full {
@@ -581,42 +596,20 @@ button {
   text-align: center;
   text-wrap: balance;
 }
-/* ادامهٔ توضیح: زیر جواب کوتاه، کمی کوچک‌تر تا جواب اصلی جلوتر بماند */
-.full-more {
+/* سیاق در کل صفحه: بخش قبل و بعد کم‌رنگ، بخشِ همین آیه پررنگ */
+.around > div {
+  opacity: 0.5;
+}
+.around > .here {
+  opacity: 1;
+}
+.around > div + div {
   margin-top: 0.9em;
   padding-top: 0.9em;
   border-top: 1px solid var(--rule);
-  font-size: 0.9em;
 }
-/* صفحهٔ معرفی سوره، پیش از آیهٔ اول */
-.intro {
-  width: min(100vw, 34rem);
-  padding: 0 1.75rem;
-  text-align: center;
-}
-.intro h2 {
-  color: var(--accent);
-  font-size: 3rem;
-  font-weight: 400;
-  line-height: 1.8;
-}
-.intro-count {
-  color: var(--soft);
-  font-size: 0.9375rem;
-}
-.intro-text {
-  margin-top: 1.5rem;
-  font-size: 1.125rem;
-  line-height: 1.9;
-  text-wrap: pretty;
-}
-.intro-text p + p {
-  margin-top: 0.5em;
-}
-.intro-hint {
-  margin-top: 2rem;
-  color: var(--soft);
-  text-wrap: balance;
+.full-text .around p + p {
+  margin-top: 0.15em;
 }
 .full-hint {
   position: absolute;
@@ -665,6 +658,128 @@ button {
 }
 .where [lang='ar'] {
   font-size: 1.125rem;
+}
+/* عنوان بخشی از سوره که این آیه در آن است */
+.where-part::before {
+  content: '·';
+  margin-inline-end: 0.4rem;
+}
+
+/* ——— دربارهٔ سوره ——— */
+
+.about {
+  position: relative;
+  max-width: 36rem;
+  margin-inline: auto;
+  padding: max(1rem, env(safe-area-inset-top)) 1.25rem max(2.5rem, env(safe-area-inset-bottom));
+  animation: appear 0.3s ease-out;
+}
+.about-head {
+  padding-top: 2.5rem;
+  text-align: center;
+}
+.about-head h1 {
+  color: var(--accent);
+  font-size: 3rem;
+  font-weight: 400;
+  line-height: 1.8;
+}
+.about-head p {
+  color: var(--soft);
+  font-size: 0.9375rem;
+}
+.about-intro {
+  margin-top: 1.25rem;
+  font-size: 1.125rem;
+  line-height: 1.9;
+  text-wrap: pretty;
+}
+.about h2 {
+  margin: 2.25rem 0 0.25rem;
+  color: var(--soft);
+  font-size: 1rem;
+  font-weight: 500;
+}
+.about-parts {
+  list-style: none;
+  padding: 0;
+}
+.about-parts li,
+.about-qa {
+  border-bottom: 1px solid var(--rule);
+}
+/* هر بخش دکمه است: سوره را از اولین آیهٔ همان بخش باز می‌کند */
+.about-parts button {
+  width: 100%;
+  padding-block: 0.75rem;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  column-gap: 0.75rem;
+  text-align: start;
+}
+.part-text {
+  grid-column: 1 / -1;
+  text-wrap: pretty;
+}
+.about-qa summary {
+  min-height: 3.25rem;
+  padding-block: 0.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-weight: 500;
+  list-style: none;
+  cursor: pointer;
+}
+.about-qa summary::-webkit-details-marker {
+  display: none;
+}
+.about-qa summary::after {
+  content: '';
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-inline: auto 0.25rem;
+  border: solid var(--soft);
+  border-width: 0 1.75px 1.75px 0;
+  rotate: 45deg;
+  transition: rotate 0.2s;
+}
+.about-qa[open] summary {
+  color: var(--accent);
+}
+.about-qa[open] summary::after {
+  rotate: -135deg;
+}
+.about-qa > div {
+  padding-bottom: 1rem;
+  line-height: 1.9;
+  text-wrap: pretty;
+}
+.about-qa p + p {
+  margin-top: 0.5em;
+}
+.about-read {
+  display: block;
+  min-height: 3rem;
+  margin: 2.5rem auto 0;
+  padding-inline: 2.25rem;
+  color: var(--bg);
+  font-weight: 600;
+  background: var(--accent);
+  border-radius: 1.5rem;
+}
+.about-failed {
+  margin-top: 3rem;
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+}
+.about-failed button {
+  min-height: 44px;
+  padding-inline: 1.25rem;
+  color: var(--accent);
 }
 .failed {
   position: absolute;

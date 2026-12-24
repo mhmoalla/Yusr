@@ -10,6 +10,7 @@
     "gloss": "node scripts/glosses.mjs",
     "ansarian": "node scripts/ansarian.mjs",
     "explain": "node scripts/explain.mjs",
+    "about": "node scripts/about.mjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview"
   },

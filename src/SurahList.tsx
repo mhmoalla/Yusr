@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Arch } from './Arch'
 import { lastRead } from './lastRead'
-import { fa, loadQuranFont, loadSurah, surahs } from './quran'
+import { fa, hasAbout, loadAbout, loadQuranFont, loadSurah, surahs } from './quran'
 import { searchSurahs } from './search'
 import { ThemeMenu } from './ThemeMenu'
 import { syncBrowserBar } from './themes'
@@ -10,15 +10,19 @@ import { syncBrowserBar } from './themes'
 let lastScroll = 0
 let lastQuery = ''
 
-export function SurahList({ onOpen }: { onOpen: (surah: number, ayah?: number) => void }) {
+export function SurahList(props: { onOpen: (surah: number, ayah?: number) => void; onAbout: (surah: number) => void }) {
+  const { onOpen, onAbout } = props
   const [query, setQuery] = useState(lastQuery)
   const input = useRef<HTMLInputElement>(null)
   const found = searchSurahs(query)
   const [last] = useState(lastRead)
 
-  const open = (surah: number, ayah?: number) => {
+  const leave = () => {
     lastScroll = scrollY
     lastQuery = query
+  }
+  const open = (surah: number, ayah?: number) => {
+    leave()
     onOpen(surah, ayah)
   }
 
@@ -113,8 +117,27 @@ export function SurahList({ onOpen }: { onOpen: (surah: number, ayah?: number) =
               <span className="surah-name" lang="ar">
                 {s.name}
               </span>
-              <span className="surah-count">{fa(s.ayahs)} آیه</span>
+              {!hasAbout(s.id) && <span className="surah-count">{fa(s.ayahs)} آیه</span>}
             </button>
+            {/* سوره‌ای که صفحهٔ «دربارهٔ سوره» دارد: تعداد آیه خودش دکمهٔ آن صفحه است. */}
+            {hasAbout(s.id) && (
+              <button
+                type="button"
+                className="surah-about"
+                aria-label={`دربارهٔ سورهٔ ${s.name}، ${fa(s.ayahs)} آیه`}
+                onPointerDown={() => loadAbout(s.id).catch(() => {})}
+                onClick={() => {
+                  leave()
+                  onAbout(s.id)
+                }}
+              >
+                <span>{fa(s.ayahs)} آیه</span>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 11v5.5M12 7.6v.2" />
+                </svg>
+              </button>
+            )}
           </li>
         ))}
       </ol>
