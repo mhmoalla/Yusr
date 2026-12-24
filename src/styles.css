@@ -396,6 +396,10 @@ button {
   color: var(--soft);
   font-size: 0.9375rem;
 }
+/* جستجوی «بقره ۲۵۵»: سوره از همین آیه باز می‌شود */
+.surah-ayah {
+  color: var(--accent);
+}
 
 /* ——— صفحهٔ آیه ——— */
 
@@ -704,20 +708,115 @@ button {
   position: absolute;
   inset: max(0.5rem, env(safe-area-inset-top)) 3.75rem auto;
   min-height: 48px;
+  display: grid;
+  place-content: center;
+  color: var(--soft);
+  font-size: 1rem;
+  line-height: 1.5;
+  text-align: center;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+.where.off {
+  opacity: 0;
+}
+/* فقط خود نوشته لمس می‌شود؛ کنارش مثل بقیهٔ صفحه جای ورق زدن است. */
+.where-button {
+  min-width: 48px;
+  min-height: 48px;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   align-content: center;
   align-items: baseline;
   column-gap: 0.4rem;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+.where-button:disabled {
+  pointer-events: none;
+}
+/* نشانهٔ این‌که شمارهٔ آیه لمس می‌شود */
+.where-button svg {
+  width: 0.75rem;
+  height: 0.75rem;
+  align-self: center;
+  margin-inline-start: -0.15rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* بالای صفحه می‌آید تا صفحه‌کلید گوشی رویش نیفتد. */
+.goto {
+  position: fixed;
+  inset: calc(max(0.5rem, env(safe-area-inset-top)) + 3.75rem) 0 auto;
+  width: min(20rem, 100vw - 2rem);
+  margin-inline: auto;
+  padding: 0;
+  /* .where لمس را رد می‌کند و کادر آن را به ارث می‌برد. */
+  pointer-events: auto;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 8%, var(--bg));
+  border: 1px solid var(--rule);
+  border-radius: 1rem;
+  box-shadow: 0 0.75rem 2rem rgb(0 0 0 / 0.3);
+}
+.goto[open] {
+  animation: appear 0.15s ease-out;
+}
+.goto::backdrop {
+  background: rgb(0 0 0 / 0.35);
+}
+.goto form {
+  padding: 1rem;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  column-gap: 0.625rem;
+}
+.goto input {
+  min-width: 0;
+  width: 100%;
+  height: 44px;
+  padding: 0 0.5rem;
+  font: inherit;
+  font-size: 1.25rem;
+  text-align: center;
+  color: var(--ink);
+  background: none;
+  border: 1px solid color-mix(in srgb, var(--ink) 28%, transparent);
+  border-radius: 0.75rem;
+  outline: 0;
+}
+.goto input:focus {
+  border-color: var(--accent);
+}
+.goto input::placeholder {
   color: var(--soft);
   font-size: 1rem;
-  line-height: 1.5;
-  pointer-events: none;
-  transition: opacity 0.2s;
+  opacity: 1;
 }
-.where.off {
-  opacity: 0;
+.goto button {
+  height: 44px;
+  padding-inline: 1.25rem;
+  color: var(--bg);
+  font-weight: 600;
+  background: var(--accent);
+  border-radius: 0.75rem;
+}
+.goto button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.goto p {
+  grid-column: 1 / -1;
+  color: var(--soft);
+  text-align: center;
+}
+.goto p:not(:empty) {
+  margin-top: 0.5rem;
 }
 .where [lang='ar'] {
   font-size: 1.125rem;
@@ -893,6 +992,7 @@ button {
   .surahs button:hover .surah-name,
   .theme-button:hover,
   .back:hover,
+  .where-button:hover,
   .listen[data-state='off']:hover {
     color: var(--ink);
   }

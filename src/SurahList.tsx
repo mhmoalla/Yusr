@@ -15,7 +15,7 @@ export function SurahList(props: { onOpen: (surah: number, ayah?: number) => voi
   const { onOpen, onAbout } = props
   const [query, setQuery] = useState(lastQuery)
   const input = useRef<HTMLInputElement>(null)
-  const found = searchSurahs(query)
+  const { found, ayah, missing } = searchSurahs(query)
   const [last] = useState(lastRead)
 
   const leave = () => {
@@ -65,8 +65,8 @@ export function SurahList(props: { onOpen: (surah: number, ayah?: number) => voi
           autoComplete="off"
           autoCorrect="off"
           spellCheck={false}
-          placeholder="جستجوی سوره"
-          aria-label="جستجوی سوره"
+          placeholder="نام سوره، یا «بقره ۲۵۵»"
+          aria-label="جستجوی سوره یا آیه"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
@@ -107,6 +107,7 @@ export function SurahList(props: { onOpen: (surah: number, ayah?: number) => voi
 
       <p className="no-surah" role="status">
         {found.length === 0 && 'سوره‌ای پیدا نشد.'}
+        {missing !== undefined && `این سوره آیهٔ ${fa(missing)} ندارد.`}
       </p>
       <ol className="surahs">
         {found.map((s) => (
@@ -114,16 +115,20 @@ export function SurahList(props: { onOpen: (surah: number, ayah?: number) => voi
             <button
               type="button"
               onPointerDown={() => loadSurah(s.id).catch(() => {})}
-              onClick={() => open(s.id)}
+              onClick={() => open(s.id, ayah)}
             >
               <span className="surah-n">{fa(s.id)}</span>
               <span className="surah-name" lang="ar">
                 {s.name}
               </span>
-              {!hasAbout(s.id) && <span className="surah-count">{fa(s.ayahs)} آیه</span>}
+              {ayah ? (
+                <span className="surah-ayah">آیهٔ {fa(ayah)}</span>
+              ) : (
+                !hasAbout(s.id) && <span className="surah-count">{fa(s.ayahs)} آیه</span>
+              )}
             </button>
             {/* سوره‌ای که صفحهٔ «دربارهٔ سوره» دارد: تعداد آیه خودش دکمهٔ آن صفحه است. */}
-            {hasAbout(s.id) && (
+            {!ayah && hasAbout(s.id) && (
               <button
                 type="button"
                 className="surah-about"

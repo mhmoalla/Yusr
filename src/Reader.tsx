@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import type { FocusEvent, PointerEvent, ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { enterOnFirstTouch } from './fullscreen'
+import { GoTo } from './GoTo'
 import { rememberPlace } from './lastRead'
 import { metricsFor, paginate, type Metrics, type Page } from './layout'
 import { NoteText } from './NoteText'
@@ -179,6 +180,14 @@ function Pager(props: {
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches
     const ms = speed > 0 ? Math.min(420, Math.max(220, (Math.abs(from) / speed) * 1.6)) : 380
     moveTrack(0, still ? 0 : ms)
+  }
+
+  /** رفتن به آیهٔ دلخواه. جای خواندن با این ثبت نمی‌شود، چون شاید فقط سر زدن باشد؛ با اولین ورق زدن ثبت می‌شود. */
+  const goTo = (ayah: number) => {
+    closeNote()
+    setGloss((g) => ({ ...g, on: false }))
+    setPos({ ayah, word: 0 })
+    moveTrack(0)
   }
 
   const wordAt = (target: Element) => target.closest<HTMLElement>('[data-word]')
@@ -500,17 +509,20 @@ function Pager(props: {
         </div>
       </div>
 
-      <p className={gloss.on ? 'where off' : 'where'}>
+      <div className={gloss.on ? 'where off' : 'where'}>
         {sound.state === 'failed' ? (
           <span role="alert">صدا پخش نشد. اینترنت را بررسی کن.</span>
         ) : (
-          <>
+          <GoTo count={ayahs.length} hidden={gloss.on} onGo={goTo}>
             <span lang="ar">{surahName}</span>
             <span>{fa(page.ayah)}</span>
+            <svg viewBox="0 0 12 12" aria-hidden="true">
+              <path d="m3 4.5 3 3 3-3" />
+            </svg>
             {part && <span className="where-part">{part.title}</span>}
-          </>
+          </GoTo>
         )}
-      </p>
+      </div>
 
       <button
         type="button"
