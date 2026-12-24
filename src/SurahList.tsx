@@ -96,10 +96,11 @@ export function SurahList(props: { onOpen: (surah: number, ayah?: number) => voi
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M7 4.5h10v15l-5-4-5 4z" />
           </svg>
-          <span>ادامهٔ خواندن</span>
-          <span className="resume-place">
-            <span lang="ar">{surahs[last.surah - 1].name}</span> آیهٔ {fa(last.ayah)}
+          <span className="resume-label">ادامهٔ خواندن</span>
+          <span className="resume-name" lang="ar">
+            {surahs[last.surah - 1].name}
           </span>
+          <span className="resume-ayah">آیهٔ {fa(last.ayah)}</span>
         </button>
       )}
 
@@ -132,6 +133,7 @@ export function SurahList(props: { onOpen: (surah: number, ayah?: number) => voi
               <button
                 type="button"
                 className="surah-about"
+                title="دربارهٔ سوره"
                 aria-label={`دربارهٔ سورهٔ ${s.name}، ${fa(s.ayahs)} آیه`}
                 onPointerDown={() => loadAbout(s.id).catch(() => {})}
                 onClick={() => {
@@ -139,11 +141,7 @@ export function SurahList(props: { onOpen: (surah: number, ayah?: number) => voi
                   onAbout(s.id)
                 }}
               >
-                <span>{fa(s.ayahs)} آیه</span>
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <circle cx="12" cy="12" r="9" />
-                  <path d="M12 11v5.5M12 7.6v.2" />
-                </svg>
+                {fa(s.ayahs)} آیه
               </button>
             )}
           </li>
