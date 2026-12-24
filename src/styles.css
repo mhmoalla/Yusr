@@ -293,12 +293,68 @@ button {
   opacity: 1;
   transform: none;
 }
+.explain p + p {
+  margin-top: 0.3em;
+}
+.nozul {
+  color: var(--accent);
+  font-weight: 700;
+}
+/* توضیح در کل صفحه، برای خواندن با تمرکز؛ از پایین بالا می‌آید. */
+.full {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  padding: max(2rem, env(safe-area-inset-top)) 1.75rem max(3.5rem, env(safe-area-inset-bottom));
+  display: grid;
+  place-items: center;
+  background: var(--bg);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  visibility: hidden;
+  transform: translate3d(0, 100%, 0);
+  transition:
+    transform 0.36s cubic-bezier(0.22, 0.8, 0.24, 1),
+    visibility 0s 0.36s;
+}
+.full.on {
+  visibility: visible;
+  transform: none;
+  transition: transform 0.36s cubic-bezier(0.22, 0.8, 0.24, 1);
+}
+.full-text {
+  max-width: 34rem;
+  font-size: 1.5rem;
+  line-height: 1.9;
+  text-wrap: pretty;
+}
+.full-text p + p {
+  margin-top: 0.7em;
+}
+.full-text .full-phrase {
+  color: var(--soft);
+  font-size: 1.35em;
+  line-height: 1.8;
+  text-align: center;
+  text-wrap: balance;
+}
+.full-hint {
+  position: absolute;
+  inset: auto 1rem max(1rem, env(safe-area-inset-bottom));
+  color: var(--soft);
+  text-align: center;
+}
 .hints {
   max-width: 19rem;
   color: var(--soft);
   text-wrap: balance;
   opacity: 0;
   transition: opacity 0.2s;
+}
+.below .hints {
+  max-width: 24rem;
 }
 .hints.on {
   opacity: 1;

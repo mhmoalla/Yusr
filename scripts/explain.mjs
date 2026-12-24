@@ -1,19 +1,21 @@
 // scripts/explain.json را می‌سنجد و برای برنامه آماده می‌کند: npm run explain
 //
-// هر توضیح با متن عربی به آیه وصل است، نه با شمارهٔ کلمه. اگر متن در آیه نباشد،
-// دو توضیح روی یک کلمه بیفتند یا توضیح بلند باشد، چیزی ساخته نمی‌شود.
+// هر مورد توضیح (fa)، شأن نزول (nozul) یا هر دو را دارد و با متن عربی به آیه وصل است،
+// نه با شمارهٔ کلمه. اگر متن در آیه نباشد، دو مورد روی یک کلمه بیفتند یا متن بلند باشد،
+// چیزی ساخته نمی‌شود. با --list عبارت‌هایی که زیرشان خط می‌آید چاپ می‌شود.
 import { readFile, writeFile } from 'node:fs/promises'
 import { bare } from './rules.mjs'
 
 const DATA = new URL('../src/data/', import.meta.url)
 const MAX = 175 // بیشتر از این در فاصلهٔ زیر آیه جا نمی‌شود
+const MAX_BOTH = 210 // شأن نزول و توضیح روی هم
 
 const json = async (url) => JSON.parse(await readFile(url, 'utf8'))
 const list = await json(new URL('explain.json', import.meta.url))
 
 const problems = []
 const surahs = new Map()
-for (const { at, ar, fa, src } of list) {
+for (const { at, ar, fa = '', nozul = '', src } of list) {
   const [surah, n] = at.split(':').map(Number)
   if (!surahs.has(surah)) surahs.set(surah, { ayahs: await json(new URL(`surah-${surah}.json`, DATA)), out: [] })
   const { ayahs, out } = surahs.get(surah)
@@ -31,11 +33,14 @@ for (const { at, ar, fa, src } of list) {
   let to = from + want.length - 1
   while (words[from][2]) from--
   while (words[to + 1]?.[2]) to++
+  if (process.argv.includes('--list')) console.log(`${at} ${ar} ← ${text.slice(from, to + 1).join(' ')}`)
 
   if (!src) problems.push(`${at} «${ar}»: منبع ندارد`)
-  if (fa.length > MAX) problems.push(`${at} «${ar}»: ${fa.length} نویسه است، حداکثر ${MAX}`)
-  if (out.some((o) => o[0] === n && o[1] <= to && from <= o[2])) problems.push(`${at} «${ar}»: با توضیح دیگری روی هم افتاده`)
-  out.push([n, from, to, fa])
+  if (!fa && !nozul) problems.push(`${at} «${ar}»: متن ندارد`)
+  const max = fa && nozul ? MAX_BOTH : MAX
+  if (fa.length + nozul.length > max) problems.push(`${at} «${ar}»: ${fa.length + nozul.length} نویسه است، حداکثر ${max}`)
+  if (out.some((o) => o[0] === n && o[1] <= to && from <= o[2])) problems.push(`${at} «${ar}»: با مورد دیگری روی هم افتاده`)
+  out.push(nozul ? [n, from, to, fa, nozul] : [n, from, to, fa])
 }
 
 if (problems.length) {
@@ -44,5 +49,5 @@ if (problems.length) {
 }
 for (const [surah, { out }] of surahs) {
   await writeFile(new URL(`explain-${surah}.json`, DATA), JSON.stringify(out))
-  console.log(`سورهٔ ${surah}: ${out.length} توضیح`)
+  console.log(`سورهٔ ${surah}: ${out.length} عبارت، ${out.filter((o) => o[4]).length} شأن نزول`)
 }

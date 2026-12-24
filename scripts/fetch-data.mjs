@@ -1,10 +1,12 @@
 // متن و ترجمهٔ کلمه‌به‌کلمه را از API عمومی quran.com می‌گیرد، قاعده‌ها، اصلاح‌های
-// دستی، توضیح‌های کوتاه و ترکیب‌ها را اعمال می‌کند و در src/data می‌نویسد.
+// دستی، توضیح‌های کوتاه و ترکیب‌ها را اعمال می‌کند و در src/data می‌نویسد. معنی دو جزء
+// اول از scripts/glosses.txt می‌آید.
 //   node scripts/fetch-data.mjs          همهٔ سوره‌ها
 //   node scripts/fetch-data.mjs 2 18     فقط این سوره‌ها
 // پاسخ API در node_modules/.cache می‌ماند تا بعد از ویرایش اصلاح‌ها دوباره دانلود
 // نشود؛ با --fresh از نو گرفته می‌شود.
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { applyGlosses, readGlosses } from './glosses.mjs'
 import { joinPhrases } from './phrases.mjs'
 import { addNotes, applyRules, toPersian } from './rules.mjs'
 
@@ -46,6 +48,7 @@ const get = async (path) => {
 
 const notes = await readJson(new URL('notes.json', import.meta.url), [])
 const phrases = await readJson(new URL('phrases.json', import.meta.url), [])
+const glosses = await readGlosses()
 const problems = []
 const totals = { ayahs: 0, words: 0, fixes: 0, notes: 0, phrases: 0 }
 
@@ -85,6 +88,9 @@ async function build({ id, verses_count }) {
   for (const a of ayahs) {
     totals.notes += addNotes(a.words, notes)
     totals.phrases += joinPhrases(id, a.n, a.words, phrases)
+  }
+  problems.push(...applyGlosses(id, ayahs, glosses))
+  for (const a of ayahs) {
     a.words.forEach(([ar, fa], i) => {
       if (!ar || !/[آ-ی]/.test(fa) || /[a-z0-9<>?]/i.test(fa)) problems.push(`${id}:${a.n}:${i + 1} ${ar} → "${fa}"`)
     })

@@ -8,6 +8,8 @@ export interface Note {
   from: number
   to: number
   text: string
+  /** شأن نزول: ماجرایی که آیه دربارهٔ آن نازل شده */
+  nozul?: string
 }
 export interface Ayah {
   n: number
@@ -37,7 +39,7 @@ export function loadQuranFont() {
 // هر سوره پروندهٔ جداست و فقط وقتی باز شود دانلود می‌شود.
 const files = import.meta.glob<Ayah[]>('./data/surah-*.json', { import: 'default' })
 // فعلاً فقط بعضی سوره‌ها توضیح دارند.
-const notes = import.meta.glob<[n: number, from: number, to: number, text: string][]>('./data/explain-*.json', {
+const notes = import.meta.glob<[n: number, from: number, to: number, text: string, nozul?: string][]>('./data/explain-*.json', {
   import: 'default',
 })
 
@@ -50,6 +52,6 @@ export async function loadSurah(surah: number): Promise<Ayah[]> {
   if (!list) return ayahs
   return ayahs.map((ayah) => ({
     ...ayah,
-    notes: list.filter((n) => n[0] === ayah.n).map(([, from, to, text]) => ({ from, to, text })),
+    notes: list.filter((n) => n[0] === ayah.n).map(([, from, to, text, nozul]) => ({ from, to, text, nozul })),
   }))
 }
