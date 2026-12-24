@@ -8,6 +8,7 @@
     "phone": "vite --host",
     "data": "node scripts/fetch-data.mjs",
     "gloss": "node scripts/glosses.mjs",
+    "ansarian": "node scripts/ansarian.mjs",
     "explain": "node scripts/explain.mjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview"

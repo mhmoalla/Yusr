@@ -7,7 +7,7 @@ import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import { bare } from './rules.mjs'
 
-const MAX_WORDS = 3
+const MAX_WORDS = 4
 const DATA = new URL('../src/data/', import.meta.url)
 const WAQF = /[\u06D6-\u06D8\u06DA]/
 

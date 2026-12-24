@@ -279,6 +279,10 @@ button {
   font-weight: 400;
   color: var(--soft);
 }
+/* توضیحی که وسط جمله است، در همان خط می‌ماند */
+.gloss .note.mid {
+  display: inline;
+}
 /* فاصلهٔ میان آیه و لبهٔ پایین گوشی؛ جای توضیح عبارت */
 .below {
   position: absolute;

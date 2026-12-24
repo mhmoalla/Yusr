@@ -402,10 +402,10 @@ function Pager(props: { surah: number; ayahs: Ayah[]; size: { w: number; h: numb
 
       <div className="above" style={{ height: textTop }}>
         <p ref={glossBox} className={gloss.on ? 'gloss on' : 'gloss'} aria-live="polite">
-          {gloss.text.split(/(\([^)]*\))/).map((part, i) =>
-            // داخل پرانتز، توضیحِ افزوده است نه معنی خود کلمه.
+          {gloss.text.split(/(\[[^\]]*\]+|\([^)]*\))/).map((part, i, all) =>
+            // داخل پرانتز و قلاب، توضیحِ افزوده است نه معنی خود کلمه.
             i % 2 ? (
-              <span className="note" key={i}>
+              <span className={all[i + 1]?.trim() || !all[0].trim() ? 'note mid' : 'note'} key={i}>
                 {part}
               </span>
             ) : (
@@ -452,6 +452,9 @@ function fitFont(el: HTMLElement, room: number, min: number) {
   return room
 }
 
+/** نام کتاب در ابتدای خط: «نمونه: …»؛ جای برچسب «توضیح» را می‌گیرد. */
+const BOOK = /^((?:نمونه|المیزان):) /
+
 function NoteText({ nozul, text }: { nozul: string; text: string }) {
   return (
     <>
@@ -460,12 +463,17 @@ function NoteText({ nozul, text }: { nozul: string; text: string }) {
           <b className="nozul">شأن نزول:</b> {nozul}
         </p>
       )}
-      {text && (
-        <p>
-          {nozul && <b className="tafsir">توضیح: </b>}
-          {text}
-        </p>
-      )}
+      {text &&
+        text.split('\n').map((line) => {
+          const book = BOOK.exec(line)
+          const label = book ? book[1] : nozul && 'توضیح:'
+          return (
+            <p key={line}>
+              {label && <b className="tafsir">{label} </b>}
+              {book ? line.slice(book[0].length) : line}
+            </p>
+          )
+        })}
     </>
   )
 }

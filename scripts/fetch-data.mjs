@@ -1,6 +1,6 @@
 // متن و ترجمهٔ کلمه‌به‌کلمه را از API عمومی quran.com می‌گیرد، قاعده‌ها، اصلاح‌های
 // دستی، توضیح‌های کوتاه و ترکیب‌ها را اعمال می‌کند و در src/data می‌نویسد. معنی دو جزء
-// اول از scripts/glosses.txt می‌آید.
+// اول از scripts/glosses/N.txt می‌آید.
 //   node scripts/fetch-data.mjs          همهٔ سوره‌ها
 //   node scripts/fetch-data.mjs 2 18     فقط این سوره‌ها
 // پاسخ API در node_modules/.cache می‌ماند تا بعد از ویرایش اصلاح‌ها دوباره دانلود
