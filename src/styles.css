@@ -138,7 +138,7 @@ button {
   position: relative;
   height: calc(var(--arch) * 0.297);
 }
-/* وسط اسم روی خط‌های دو طرفش است. */
+/* اسم میان نقش گل و پای طاق می‌نشیند. */
 .home-head h1 {
   position: absolute;
   inset: 82.5% 0 auto;
