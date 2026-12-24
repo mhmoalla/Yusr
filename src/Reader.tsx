@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { FocusEvent, PointerEvent, ReactNode } from 'react'
 import { flushSync } from 'react-dom'
+import { enterOnFirstTouch } from './fullscreen'
 import { rememberPlace } from './lastRead'
 import { metricsFor, paginate, type Metrics, type Page } from './layout'
 import { NoteText } from './NoteText'
@@ -336,6 +337,8 @@ function Pager(props: {
     const g = gesture.current
     if (!g || g.id !== e.pointerId) return
     gesture.current = null
+    // عوض شدن اندازهٔ صفحه توضیحِ باز را می‌بندد؛ پس بعد از بالا کشیدن، لمس بعدی.
+    if (e.type === 'pointerup' && g.mode !== 'lift' && g.mode !== 'grow') enterOnFirstTouch()
 
     if (g.mode === 'pull' || g.mode === 'whole') {
       releaseWords(g.words)

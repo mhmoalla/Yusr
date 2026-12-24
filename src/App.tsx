@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { About } from './About'
+import { enterFullscreen, leaveFullscreen } from './fullscreen'
 import { hasAbout, surahs } from './quran'
 import { Reader } from './Reader'
 import { SurahList } from './SurahList'
@@ -22,10 +23,18 @@ export function App() {
     return () => removeEventListener('popstate', sync)
   }, [])
 
+  // فقط صفحهٔ آیه تمام‌صفحه است؛ با هر جور برگشتن، نوارها هم برمی‌گردند.
+  const reading = !!route && !('about' in route)
+  useEffect(() => {
+    if (!reading) leaveFullscreen()
+  }, [reading])
+
   // inApp یعنی صفحهٔ قبلی هم در همین برنامه است و «برگشت» به همان‌جا می‌رود.
   const go = (path: string) => {
     history.pushState({ inApp: true }, '', `#/${path}`)
-    setRoute(readRoute())
+    const next = readRoute()
+    if (next && !('about' in next)) enterFullscreen()
+    setRoute(next)
   }
   const close = () => {
     if (history.state?.inApp) history.back()

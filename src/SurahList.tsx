@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Arch } from './Arch'
+import { InstallOffer } from './InstallOffer'
 import { lastRead } from './lastRead'
 import { fa, hasAbout, loadAbout, loadQuranFont, loadSurah, surahs } from './quran'
 import { searchSurahs } from './search'
@@ -101,6 +102,8 @@ export function SurahList(props: { onOpen: (surah: number, ayah?: number) => voi
           </span>
         </button>
       )}
+
+      {!query && <InstallOffer />}
 
       <p className="no-surah" role="status">
         {found.length === 0 && 'سوره‌ای پیدا نشد.'}

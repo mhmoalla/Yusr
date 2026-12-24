@@ -293,6 +293,47 @@ button {
   font-size: 1.25rem;
   line-height: 1.5;
 }
+/* پیشنهاد نصب: هم‌ردیف و هم‌شکل «ادامهٔ خواندن» */
+.install {
+  max-width: 28rem;
+  margin: 0.25rem auto 0;
+  display: grid;
+  grid-template-columns: 1fr 44px;
+  align-items: center;
+}
+.install-button {
+  min-height: 3rem;
+  padding-inline-start: 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  text-align: start;
+}
+.install-close {
+  height: 44px;
+  display: grid;
+  place-items: center;
+  color: var(--soft);
+}
+.install svg {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.install-button svg {
+  color: var(--accent);
+}
+.install p {
+  grid-column: 1 / -1;
+  padding: 0 1rem 0.5rem;
+  color: var(--soft);
+  text-wrap: pretty;
+}
 .no-surah:not(:empty) {
   margin-top: 2.5rem;
   color: var(--soft);
