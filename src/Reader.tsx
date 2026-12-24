@@ -423,7 +423,14 @@ function Pager(props: {
       el.classList.add('cut')
       el.style.maxHeight = `${room}px`
     }
-    fitFont(fullBox.current!, size.h, 15)
+    const full = fullBox.current!
+    full.classList.remove('brief')
+    const fullRoom = fitFont(full, size.h, 15)
+    if (full.offsetHeight > fullRoom) {
+      // سه بخش با قلم خوانا جا نشدند: از بخش قبل و بعد فقط عنوان می‌ماند.
+      full.classList.add('brief')
+      fitFont(full, size.h, 15)
+    }
   }, [note.text, note.nozul, note.part, size, textTop])
 
   return (
@@ -473,21 +480,21 @@ function Pager(props: {
             ),
           )}
         </p>
-        <div className={showHints ? 'hints on' : 'hints'} aria-hidden={!showHints}>
-          {hints.pull && <p>انگشتت را روی کلمه بگذار، به پایین بکش و نگه دار؛ معنی‌اش همین‌جا می‌آید.</p>}
-          {wholeHint && <p>شمارهٔ آیه را پایین بکش و نگه دار؛ معنی همهٔ آیه می‌آید.</p>}
-          {partHint && <p>شمارهٔ آیه را بالا بکش؛ می‌گوید این آیه کجای سوره است.</p>}
-          {hints.swipe && <p>برای آیهٔ بعد، صفحه را به {NEXT_SIDE === 1 ? 'چپ' : 'راست'} بکش.</p>}
-        </div>
       </div>
 
       <div className="below" style={{ height: textTop }}>
         <div ref={noteBox} className="explain" data-on={note.on} aria-live="polite">
           {shown ? <PartText part={shown} /> : <NoteText nozul={note.nozul} text={note.text} />}
         </div>
+        <div className={showHints ? 'hints on' : 'hints'} aria-hidden={!showHints}>
+          {hints.pull && <p>انگشتت را روی کلمه بگذار، به پایین بکش و نگه دار؛ معنی‌اش بالای آیه می‌آید.</p>}
+          {wholeHint && <p>شمارهٔ آیه را پایین بکش و نگه دار؛ معنی همهٔ آیه می‌آید.</p>}
+          {partHint && <p>شمارهٔ آیه را بالا بکش؛ می‌گوید این آیه کجای سوره است.</p>}
+          {hints.swipe && <p>برای آیهٔ بعد، صفحه را به {NEXT_SIDE === 1 ? 'چپ' : 'راست'} بکش.</p>}
+        </div>
       </div>
 
-      <p className={note.on ? 'where off' : 'where'}>
+      <p className={gloss.on ? 'where off' : 'where'}>
         <span lang="ar">{surahName}</span>
         <span>{fa(page.ayah)}</span>
         {part && <span className="where-part">{part.title}</span>}

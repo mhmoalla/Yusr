@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
 import { NoteText } from './NoteText'
-import { fa, loadAbout, loadQuranFont, loadSurah, rangeLabel, surahs, type About as AboutData } from './quran'
+import { fa, juzLabel, loadAbout, loadQuranFont, loadSurah, rangeLabel, surahs, type About as AboutData } from './quran'
 import { syncBrowserBar } from './themes'
 
 /**
@@ -30,6 +30,21 @@ export function About(props: { surah: number; onRead: (ayah: number) => void; on
   // سوره از همین‌جا بار می‌شود تا باز شدنش بی‌مکث باشد.
   const warm = () => loadSurah(surah).catch(() => {})
 
+  // هر بخش دکمه است: سوره را از اولین آیهٔ همان بخش باز می‌کند.
+  const parts = (list: AboutData['parts']) => (
+    <ol className="about-parts">
+      {list.map((part) => (
+        <li key={part.from}>
+          <button type="button" onPointerDown={warm} onClick={() => onRead(part.from)}>
+            <b className="part-title">{part.title}</b>
+            <span className="part-range">{rangeLabel(part)}</span>
+            <span className="part-text">{part.text}</span>
+          </button>
+        </li>
+      ))}
+    </ol>
+  )
+
   return (
     <main className="about">
       <button type="button" className="back" aria-label="برگشت" onClick={onClose}>
@@ -40,7 +55,6 @@ export function About(props: { surah: number; onRead: (ayah: number) => void; on
 
       <header className="about-head">
         <h1 lang="ar">{name}</h1>
-        <p>{fa(ayahs)} آیه</p>
       </header>
 
       {failed && (
@@ -54,23 +68,47 @@ export function About(props: { surah: number; onRead: (ayah: number) => void; on
 
       {about && (
         <>
+          {/* مشخصات سوره در یک نگاه؛ هر ردیف یک خط */}
+          <dl className="about-facts">
+            <dt>محل نزول</dt>
+            <dd>
+              {about.place}
+              {about.placeNote && <small> ({about.placeNote})</small>}
+            </dd>
+            <dt>تعداد آیه</dt>
+            <dd>{fa(ayahs)}</dd>
+            <dt>جزء</dt>
+            <dd>{juzLabel(surah)}</dd>
+            <dt>موضوع</dt>
+            <dd>{about.topic}</dd>
+            {about.names && (
+              <>
+                <dt>نام دیگر</dt>
+                <dd>{about.names}</dd>
+              </>
+            )}
+          </dl>
+
           <div className="about-intro">
             <NoteText text={about.intro} />
           </div>
 
           <section>
             <h2>سیر آیه‌ها</h2>
-            <ol className="about-parts">
-              {about.parts.map((part) => (
-                <li key={part.from}>
-                  <button type="button" onPointerDown={warm} onClick={() => onRead(part.from)}>
-                    <b className="part-title">{part.title}</b>
-                    <span className="part-range">{rangeLabel(part)}</span>
-                    <span className="part-text">{part.text}</span>
-                  </button>
-                </li>
-              ))}
-            </ol>
+            {about.sections ? (
+              // سورهٔ بلند: اول فقط فصل‌ها دیده می‌شوند تا کل سوره در یک نگاه بیاید؛ بخش‌های هر فصل با لمس باز می‌شوند.
+              about.sections.map((section) => (
+                <details key={section.from} className="about-qa about-section">
+                  <summary>
+                    <span>{section.title}</span>
+                    <span className="part-range">{rangeLabel(section)}</span>
+                  </summary>
+                  {parts(about.parts.filter((part) => part.from >= section.from && part.to <= section.to))}
+                </details>
+              ))
+            ) : (
+              parts(about.parts)
+            )}
           </section>
 
           {about.qa.length > 0 && (

@@ -24,9 +24,17 @@ export interface Part {
   title: string
   text: string
 }
-/** صفحهٔ «دربارهٔ سوره»: کلیات، بخش‌ها و چند پرسش و پاسخ */
+/** صفحهٔ «دربارهٔ سوره»: مشخصات، کلیات، بخش‌ها و چند پرسش و پاسخ */
 export interface About {
+  place: 'مکه' | 'مدینه'
+  /** وقتی محل نزول قطعی نیست: «به نظر بیشتر مفسران» */
+  placeNote?: string
+  topic: string
+  /** نام دیگر سوره، اگر دارد */
+  names?: string
   intro: string
+  /** فقط در سورهٔ بلند: چند بخش زیر یک عنوان */
+  sections?: { from: number; to: number; title: string }[]
   parts: Part[]
   qa: [question: string, answer: string][]
 }
@@ -64,17 +72,41 @@ const notes = import.meta.glob<[n: number, from: number, to: number, text: strin
   import: 'default',
 })
 // فعلاً فقط بعضی سوره‌ها صفحهٔ «دربارهٔ سوره» دارند.
-const abouts = import.meta.glob<{
-  intro: string
-  parts: [from: number, to: number, title: string, text: string][]
-  qa: [question: string, answer: string][]
-}>('./data/about-*.json', { import: 'default' })
+const abouts = import.meta.glob<
+  Omit<About, 'parts' | 'sections'> & {
+    sections?: [from: number, to: number, title: string][]
+    parts: [from: number, to: number, title: string, text: string][]
+  }
+>('./data/about-*.json', { import: 'default' })
+
+/** اولین آیهٔ هر جزء، به شکل [سوره، آیه] */
+const JUZ_START = [
+  [1, 1], [2, 142], [2, 253], [3, 93], [4, 24], [4, 148], [5, 82], [6, 111], [7, 88], [8, 41],
+  [9, 93], [11, 6], [12, 53], [15, 1], [17, 1], [18, 75], [21, 1], [23, 1], [25, 21], [27, 56],
+  [29, 46], [33, 31], [36, 28], [39, 32], [41, 47], [46, 1], [51, 31], [58, 1], [67, 1], [78, 1],
+]
+/** جزئی که این آیه در آن است: تعداد جزءهایی که تا این آیه شروع شده‌اند */
+const juzAt = (surah: number, ayah: number) =>
+  JUZ_START.filter(([s, a]) => s < surah || (s === surah && a <= ayah)).length
+
+/** «۳۰»، «۱ تا ۳»: جزء یا جزءهایی که سوره در آن‌هاست */
+export function juzLabel(surah: number) {
+  const first = juzAt(surah, 1)
+  const last = juzAt(surah, surahs[surah - 1].ayahs)
+  return first === last ? fa(first) : `${fa(first)} ${last === first + 1 ? 'و' : 'تا'} ${fa(last)}`
+}
 
 export const hasAbout = (surah: number) => `./data/about-${surah}.json` in abouts
 
 export async function loadAbout(surah: number): Promise<About | undefined> {
   const raw = await abouts[`./data/about-${surah}.json`]?.()
-  return raw && { ...raw, parts: raw.parts.map(([from, to, title, text]) => ({ from, to, title, text })) }
+  return (
+    raw && {
+      ...raw,
+      sections: raw.sections?.map(([from, to, title]) => ({ from, to, title })),
+      parts: raw.parts.map(([from, to, title, text]) => ({ from, to, title, text })),
+    }
+  )
 }
 
 export async function loadSurah(surah: number): Promise<Surah> {
