@@ -49,7 +49,7 @@ export function paginate(ayahs: Ayah[], m: Metrics): Page[] {
   // بالای آیه همیشه جای ترجمهٔ کلمه می‌ماند؛ پایین هم همان اندازه تا آیه وسط بماند.
   const reserve = clamp(84, m.height * 0.18, 170)
   const maxLines = Math.max(1, Math.min(MAX_LINES, Math.floor((m.height - 2 * reserve) / m.lineHeight)))
-  const moreWidth = m.fontSize // جای «…» آخر صفحه‌ای که آیه‌اش ادامه دارد
+  const moreWidth = m.fontSize // جای «…» آخر صفحه‌ای که آیه‌اش ادامه دارد و اول صفحهٔ بعدش
 
   return ayahs.flatMap((ayah) => {
     const count = ayah.words.length
@@ -61,7 +61,7 @@ export function paginate(ayahs: Ayah[], m: Metrics): Page[] {
       const lines: number[][] = []
       let room = -1
       for (let i = from; i < to; i++) {
-        const w = widths[i] + (i === to - 1 && to < count ? moreWidth : 0)
+        const w = widths[i] + (i === to - 1 && to < count ? moreWidth : 0) + (i === from && from > 0 ? moreWidth : 0)
         if (!lines.length || w > room) {
           lines.push([])
           room = limit

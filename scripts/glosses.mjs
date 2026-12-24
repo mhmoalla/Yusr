@@ -1,9 +1,9 @@
-// معنی ترکیب‌های دو جزء اول، از scripts/glosses.txt: npm run gloss
+// معنی ترکیب‌ها، هر سوره در یک فایل scripts/glosses/N.txt: npm run gloss
 //
 // هر خط یک آیه است: «سوره:آیه عربی=معنی / عربی=معنی / ...». عربی بی‌اعراب است و باید
 // همهٔ کلمه‌های آیه را به‌ترتیب بپوشاند. این معنی‌ها جای معنی quran.com، اصلاح‌ها و
 // ترکیب‌های phrases.mjs را می‌گیرند.
-import { readFile, writeFile } from 'node:fs/promises'
+import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import { bare } from './rules.mjs'
 
@@ -14,7 +14,9 @@ const WAQF = /[\u06D6-\u06D8\u06DA]/
 /** نتیجه: Map سوره ← Map آیه ← [[عربی، معنی], ...] */
 export async function readGlosses() {
   const surahs = new Map()
-  const text = await readFile(new URL('glosses.txt', import.meta.url), 'utf8')
+  const dir = new URL('glosses/', import.meta.url)
+  const files = (await readdir(dir)).sort((a, b) => parseInt(a) - parseInt(b))
+  const text = (await Promise.all(files.map((f) => readFile(new URL(f, dir), 'utf8')))).join('\n')
   for (const line of text.split(/\r?\n/).filter((l) => l.trim())) {
     const [, surah, ayah, rest] = /^(\d+):(\d+) (.+)$/.exec(line.trim()) ?? []
     if (!rest) throw new Error(`این خط خوانده نشد: ${line}`)
@@ -65,5 +67,6 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     process.exit(1)
   }
   for (const [file, ayahs] of ready) await writeFile(file, JSON.stringify(ayahs))
-  for (const [surah, list] of glosses) console.log(`سورهٔ ${surah}: ${list.size} آیه، ${[...list.values()].flat().length} معنی`)
+  const lists = [...glosses.values()].flatMap((m) => [...m.values()])
+  console.log(`${glosses.size} سوره، ${lists.length} آیه، ${lists.flat().length} معنی`)
 }

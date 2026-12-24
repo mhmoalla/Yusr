@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { enterFullscreen, leaveFullscreen } from './fullscreen'
 import { surahs } from './quran'
 import { Reader } from './Reader'
 import { SurahList } from './SurahList'
@@ -20,23 +19,7 @@ export function App() {
     return () => removeEventListener('popstate', sync)
   }, [])
 
-  const reading = route !== null
-  useEffect(() => {
-    if (!reading) leaveFullscreen()
-  }, [reading])
-
-  // اگر برنامه مستقیم روی یک آیه باز شده باشد، با اولین لمس تمام‌صفحه می‌شود.
-  useEffect(() => {
-    if (!readRoute()) return
-    const first = (e: PointerEvent) => {
-      if (readRoute() && !(e.target as Element).closest('.back')) enterFullscreen()
-    }
-    addEventListener('pointerup', first, { once: true })
-    return () => removeEventListener('pointerup', first)
-  }, [])
-
   const open = (surah: number) => {
-    enterFullscreen()
     history.pushState({ fromList: true }, '', `#/${surah}/1`)
     setRoute(readRoute())
   }

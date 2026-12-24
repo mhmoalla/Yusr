@@ -400,9 +400,9 @@ button {
   display: flex;
   justify-content: center;
   align-items: baseline;
-  gap: 1rem;
+  gap: 0.4rem;
   color: var(--soft);
-  font-size: 0.9375rem;
+  font-size: 1rem;
   pointer-events: none;
   transition: opacity 0.2s;
 }

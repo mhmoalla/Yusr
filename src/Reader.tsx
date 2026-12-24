@@ -427,14 +427,7 @@ function Pager(props: { surah: number; ayahs: Ayah[]; size: { w: number; h: numb
 
       <p className={note.on ? 'where off' : 'where'}>
         <span lang="ar">{surahName}</span>
-        <span>
-          آیهٔ {fa(page.ayah)} از {fa(ayahs.length)}
-        </span>
-        {page.parts > 1 && (
-          <span>
-            بخش {fa(page.part + 1)} از {fa(page.parts)}
-          </span>
-        )}
+        <span>{fa(page.ayah)}</span>
       </p>
 
       <FullNote open={note.full} onDrop={() => setFull(false)}>
@@ -541,6 +534,11 @@ const AyahText = memo(function AyahText({ page, ayah, metrics }: { page: Page; a
     <div className="ayah" lang="ar" style={{ fontSize: metrics.fontSize, lineHeight: `${metrics.lineHeight}px` }}>
       {page.lines.map((line, row) => (
         <div className="line" key={line[0]}>
+          {page.part > 0 && row === 0 && (
+            <span className="more" style={{ width: metrics.fontSize }} aria-label="ادامهٔ آیه">
+              …
+            </span>
+          )}
           {line.map((i, k) => {
             const n = noteOf(i)
             if (!n) return word(i)
