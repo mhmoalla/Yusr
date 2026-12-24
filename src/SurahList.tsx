@@ -168,6 +168,13 @@ export function SurahList(props: { onOpen: (surah: number, ayah?: number) => voi
           </li>
         ))}
       </ol>
+      {/* معنی‌ها عین متن ترجمه نیستند، پس «برداشت از» نوشته می‌شود، نه نام مترجم به‌تنهایی. */}
+      {!query && (
+        <footer className="home-foot">
+          <p>معنی عبارت‌ها: برداشت از ترجمهٔ آیت‌الله مکارم شیرازی</p>
+          <p>توضیح‌ها و شأن نزول: المیزان و تفسیر نمونه</p>
+        </footer>
+      )}
     </main>
   )
 }

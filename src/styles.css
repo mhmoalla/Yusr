@@ -439,13 +439,19 @@ button {
   gap: 0.5rem;
   text-align: start;
 }
+/* لمس ردیف: نام بی‌درنگ رنگ می‌گیرد تا پیش از بازشدن سوره معلوم باشد لمس گرفته است. */
+.surahs li > button:first-child:active .surah-name {
+  color: var(--accent);
+  transition-duration: 0s;
+}
 /* نشانهٔ ⓘ صفحهٔ «دربارهٔ سوره» را باز می‌کند. جای لمسش همهٔ بلندی ردیف است،
    و خود نشانه با لبهٔ کارت‌های بالا هم‌خط می‌شود. */
 .surah-about {
   flex: none;
   align-self: stretch;
   width: 2.75rem;
-  margin-inline-end: -0.75rem;
+  /* دایرهٔ نشانه کمی از قاب خودش کوچک‌تر است؛ این مقدار لبهٔ دیدنی‌اش را به لبهٔ صفحه می‌رساند. */
+  margin-inline-end: -0.9rem;
   display: grid;
   place-items: center;
   color: var(--soft);
@@ -466,11 +472,8 @@ button {
 .surah-about:active {
   color: var(--accent);
 }
-/* وسط شماره زیر ذره‌بین و نشانک کارت‌های بالا می‌افتد. */
+/* شماره به لبهٔ صفحه می‌چسبد، تا فاصلهٔ دو طرف فهرست برابر باشد. */
 .surah-n {
-  padding-inline-start: 1rem;
-  display: flex;
-  justify-content: center;
   color: var(--accent);
   font-size: 0.9375rem;
 }
@@ -485,11 +488,19 @@ button {
 }
 /* سورهٔ بی‌«درباره» جای نشانه را خالی می‌گذارد تا ستون تعداد آیه صاف بماند. */
 .surahs button:only-child .surah-count {
-  margin-inline-end: 2rem;
+  margin-inline-end: 1.85rem;
 }
 /* جستجوی «بقره ۲۵۵»: سوره از همین آیه باز می‌شود */
 .surah-ayah {
   color: var(--accent);
+}
+/* پایان فهرست: معنی‌ها و توضیح‌ها از کجا آمده‌اند */
+.home-foot {
+  margin-top: 2rem;
+  color: var(--soft);
+  font-size: 0.875rem;
+  text-align: center;
+  text-wrap: balance;
 }
 
 /* ——— صفحهٔ آیه ——— */
@@ -577,6 +588,12 @@ button {
 .pulling .more {
   opacity: 0.35;
 }
+/* انگشت برداشته شده و معنی یا توضیح مانده است: بقیهٔ آیه باید کنارش خوانا بماند. */
+.pulling.resting .word,
+.pulling.resting .end,
+.pulling.resting .more {
+  opacity: 0.6;
+}
 .pulling .word.pulled {
   opacity: 1;
   color: var(--accent);
@@ -586,15 +603,20 @@ button {
     color 0.2s;
 }
 
-/* فاصلهٔ میان لبهٔ بالای گوشی و آیه؛ ترجمه درست وسط آن می‌نشیند. */
+/* فاصلهٔ میان لبهٔ بالای گوشی و آیه. دکمهٔ برگشت و بلندگو ۴۸ پیکسلِ بالای آن را گرفته‌اند؛
+   ترجمه وسط آنچه زیر دکمه‌ها می‌ماند می‌نشیند، تا به چشم وسط بیاید. */
 .above {
   position: absolute;
   inset: 0 0 auto;
-  padding: max(0.5rem, env(safe-area-inset-top)) 3.75rem 0;
+  padding: calc(max(0.5rem, env(safe-area-inset-top)) + 3rem) 1.25rem 0;
   display: grid;
   place-items: center;
   text-align: center;
   pointer-events: none;
+}
+/* معنی بلند در گوشی کوچک زیر دکمه‌ها جا نمی‌شود: میان دو دکمه هم می‌رود. */
+.above.tight {
+  padding: max(0.5rem, env(safe-area-inset-top)) 3.75rem 0;
 }
 .gloss {
   font-size: 1.625rem;

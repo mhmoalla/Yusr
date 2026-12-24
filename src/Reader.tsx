@@ -227,12 +227,23 @@ function Pager(props: {
       el.classList.remove('pulled')
       el.style.transform = ''
     }
-    track.current?.classList.remove('pulling')
+    track.current?.classList.remove('pulling', 'resting')
+  }
+  /** انگشت برداشته شده و این کلمه‌ها پررنگ می‌مانند؛ بقیهٔ آیه کمتر کم‌رنگ می‌شود تا خوانا بماند. */
+  const rest = (words: HTMLElement[]) => {
+    for (const el of words) el.style.transform = ''
+    held.current = words
+    track.current!.classList.add('resting')
   }
   const closeNote = () => {
     releaseWords(held.current)
     held.current = []
     setNote((n) => (n.on ? { ...n, on: false, full: false } : n))
+  }
+  /** هر چه بعد از برداشتن انگشت روی صفحه مانده است: توضیح، یا معنی‌ای که با لمس یا پایین کشیدن آمده */
+  const closeShown = () => {
+    closeNote()
+    setGloss((g) => (g.on ? { ...g, on: false } : g))
   }
   const openNote = (n: Note) =>
     setNote({
@@ -252,7 +263,7 @@ function Pager(props: {
   }
   const setFull = (full: boolean) => setNote((n) => (n.full === full ? n : { ...n, full }))
   // با چرخش گوشی کلمه‌ها جابه‌جا می‌شوند.
-  useEffect(closeNote, [size])
+  useEffect(closeShown, [size])
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (gesture.current || !e.isPrimary || e.button !== 0) return
@@ -291,7 +302,7 @@ function Pager(props: {
         moveTrack(0, 200)
         return
       }
-      closeNote()
+      closeShown()
       if (Math.abs(dx) > Math.abs(dy)) g.mode = 'swipe'
       else if (dy > 0 && g.words.length) {
         g.mode = 'pull'
@@ -349,21 +360,25 @@ function Pager(props: {
     const g = gesture.current
     if (!g || g.id !== e.pointerId) return
     gesture.current = null
-    // عوض شدن اندازهٔ صفحه توضیحِ باز را می‌بندد؛ پس بعد از بالا کشیدن، لمس بعدی.
-    if (e.type === 'pointerup' && g.mode !== 'lift' && g.mode !== 'grow') enterOnFirstTouch()
+    /** لمس ساده روی یک کلمه، بی کشیدن */
+    const tap = g.mode === 'wait' && e.type === 'pointerup' && g.words.length > 0
+    /** معنی همهٔ آیه آمده و انگشت برداشته شده است */
+    const stays = g.mode === 'whole' && gloss.on
+    // عوض شدن اندازهٔ صفحه هر چه را روی صفحه مانده می‌بندد؛ پس بعد از این‌ها، لمس بعدی.
+    if (e.type === 'pointerup' && g.mode !== 'lift' && g.mode !== 'grow' && !tap && !stays) enterOnFirstTouch()
 
     if (g.mode === 'pull' || g.mode === 'whole') {
       releaseWords(g.words)
       const hint = g.mode
       if (gloss.on && hints[hint]) setHints((h) => ({ ...h, [hint]: false }))
-      setGloss((s) => ({ ...s, on: false }))
+      // معنی همهٔ آیه چند خط است و با انگشتِ نگه‌داشته خوانده نمی‌شود؛ تا لمس بعدی می‌ماند.
+      if (!stays) setGloss((s) => ({ ...s, on: false }))
       return
     }
     if (g.mode === 'lift') {
       if (!note.on) return releaseWords(g.words)
       // دست جلوی پایین صفحه را می‌گیرد؛ پس توضیح می‌ماند تا انگشت دوباره به صفحه بخورد.
-      for (const el of g.words) el.style.transform = ''
-      held.current = g.words
+      rest(g.words)
       if (!g.note && hints.part) setHints((h) => ({ ...h, part: false }))
       return
     }
@@ -377,7 +392,19 @@ function Pager(props: {
       return
     }
     if (g.mode === 'grow') return
-    if (g.mode === 'wait') closeNote()
+    if (g.mode === 'wait') {
+      // لمس دوبارهٔ همان عبارت، یا لمس هر جای دیگر، معنی را می‌بندد.
+      const again = gloss.on && !gloss.whole && held.current[0] === g.words[0]
+      closeShown()
+      if (tap && !again) {
+        // لمس کلمه: معنی‌اش می‌آید و تا لمس بعدی می‌ماند.
+        setGloss({ text: ayahs[page.ayah - 1].words[Number(g.words[0].dataset.word)][1], on: true, whole: false })
+        holdWords(g.words)
+        rest(g.words)
+        learn('learned-pull')
+        if (hints.pull) setHints((h) => ({ ...h, pull: false }))
+      }
+    }
     settle(0)
   }
 
@@ -415,8 +442,8 @@ function Pager(props: {
   // حرکت‌ها یکی‌یکی گفته می‌شوند: اول معنی کلمه، بعد معنی همهٔ آیه، بعد جای آیه در سوره.
   const wholeHint = hints.whole && !hints.pull
   const partHint = hints.part && !hints.pull && !hints.whole && !!part
-  const showHints =
-    !gloss.on && !note.on && page.ayah === 1 && page.part === 0 && (hints.pull || wholeHint || partHint || hints.swipe)
+  // در هر آیه‌ای می‌آیند، نه فقط آیهٔ اول: خیلی‌ها با «ادامهٔ خواندن» یا جستجو وسط سوره باز می‌کنند.
+  const showHints = !gloss.on && !note.on && (hints.pull || wholeHint || partHint || hints.swipe)
   const surahName = surahs[surah - 1].name
   /** بخشی که الان زیر آیه یا در تمام‌صفحه نشان داده می‌شود */
   const shown = parts?.[note.part]
@@ -425,9 +452,22 @@ function Pager(props: {
   const glossBox = useRef<HTMLParagraphElement>(null)
   const noteBox = useRef<HTMLDivElement>(null)
   const fullBox = useRef<HTMLDivElement>(null)
+  const hintsBox = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    fitFont(glossBox.current!, textTop, 16)
+    // اول زیر دکمه‌های بالا؛ اگر با قلم خوانا جا نشد، از کنار دکمه‌ها تا لبهٔ صفحه و با قلم کمی ریزتر،
+    // تا معنی بلند در گوشی کوچک روی خط اول آیه نیفتد.
+    const el = glossBox.current!
+    const box = el.parentElement!
+    box.classList.remove('tight')
+    if (el.offsetHeight > fitFont(el, textTop, 16)) {
+      box.classList.add('tight')
+      fitFont(el, textTop, 14)
+    }
   }, [gloss.text, size, textTop])
+  // زیر آیهٔ پنج‌خطی جا کم است.
+  useLayoutEffect(() => {
+    fitFont(hintsBox.current!, textTop, 13)
+  }, [hints, partHint, size, textTop])
   useLayoutEffect(() => {
     // متنی که با قلم خوانا جا نشود پایینش محو می‌شود؛ با بیشتر بالا کشیدن همه‌اش دیده می‌شود.
     const el = noteBox.current!
@@ -501,9 +541,9 @@ function Pager(props: {
         <div ref={noteBox} className="explain" data-on={note.on} aria-live="polite">
           {shown ? <PartText part={shown} /> : <NoteText nozul={note.nozul} text={note.text} />}
         </div>
-        <div className={showHints ? 'hints on' : 'hints'} aria-hidden={!showHints}>
-          {hints.pull && <p>انگشتت را روی کلمه بگذار، به پایین بکش و نگه دار؛ معنی‌اش بالای آیه می‌آید.</p>}
-          {wholeHint && <p>شمارهٔ آیه را پایین بکش و نگه دار؛ معنی همهٔ آیه می‌آید.</p>}
+        <div ref={hintsBox} className={showHints ? 'hints on' : 'hints'} aria-hidden={!showHints}>
+          {hints.pull && <p>کلمه را لمس کن؛ معنی‌اش بالای آیه می‌آید.</p>}
+          {wholeHint && <p>شمارهٔ آیه را پایین بکش؛ معنی همهٔ آیه می‌آید.</p>}
           {partHint && <p>شمارهٔ آیه را بالا بکش؛ می‌گوید این آیه کجای سوره است.</p>}
           {hints.swipe && <p>برای آیهٔ بعد، صفحه را به {NEXT_SIDE === 1 ? 'چپ' : 'راست'} بکش.</p>}
         </div>
