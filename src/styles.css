@@ -681,6 +681,24 @@ button {
   place-items: center;
   color: var(--soft);
 }
+/* شنیدن آیه؛ گوشهٔ روبه‌روی دکمهٔ برگشت */
+.listen {
+  position: absolute;
+  top: max(0.5rem, env(safe-area-inset-top));
+  inset-inline-end: 0.5rem;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  color: var(--soft);
+}
+.listen[data-state='loading'],
+.listen[data-state='on'] {
+  color: var(--accent);
+}
+.listen[data-state='loading'] svg {
+  animation: appear 0.7s ease-in-out infinite alternate;
+}
 /* هم‌ردیف دکمهٔ برگشت؛ وقتی ترجمه می‌آید کنار می‌رود تا جا برای آن باز شود. */
 .where {
   position: absolute;
@@ -874,7 +892,8 @@ button {
 @media (hover: hover) {
   .surahs button:hover .surah-name,
   .theme-button:hover,
-  .back:hover {
+  .back:hover,
+  .listen[data-state='off']:hover {
     color: var(--ink);
   }
 }

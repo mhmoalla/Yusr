@@ -6,6 +6,7 @@ import { rememberPlace } from './lastRead'
 import { metricsFor, paginate, type Metrics, type Page } from './layout'
 import { NoteText } from './NoteText'
 import { fa, loadSurah, rangeLabel, surahs, type Ayah, type Note, type Part, type Surah } from './quran'
+import { useSound } from './sound'
 import { syncBrowserBar } from './themes'
 
 /**
@@ -125,6 +126,8 @@ function Pager(props: {
   /** بخشی از سوره که این آیه در آن است؛ ‎-1 اگر سوره بخش‌بندی نشده باشد */
   const partIndex = parts?.findIndex((p) => page.ayah >= p.from && page.ayah <= p.to) ?? -1
   const part = parts?.[partIndex]
+  const sound = useSound(surah, page.ayah)
+  const playing = sound.state === 'loading' || sound.state === 'on'
 
   const track = useRef<HTMLDivElement>(null)
   const gesture = useRef<Gesture | null>(null)
@@ -498,10 +501,39 @@ function Pager(props: {
       </div>
 
       <p className={gloss.on ? 'where off' : 'where'}>
-        <span lang="ar">{surahName}</span>
-        <span>{fa(page.ayah)}</span>
-        {part && <span className="where-part">{part.title}</span>}
+        {sound.state === 'failed' ? (
+          <span role="alert">صدا پخش نشد. اینترنت را بررسی کن.</span>
+        ) : (
+          <>
+            <span lang="ar">{surahName}</span>
+            <span>{fa(page.ayah)}</span>
+            {part && <span className="where-part">{part.title}</span>}
+          </>
+        )}
       </p>
+
+      <button
+        type="button"
+        className="listen"
+        data-state={sound.state}
+        aria-label={playing ? 'قطع صدا' : 'شنیدن آیه و ترجمه'}
+        onClick={sound.toggle}
+      >
+        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+          {playing ? (
+            <rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="currentColor" />
+          ) : (
+            <path
+              d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.75"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          )}
+        </svg>
+      </button>
 
       <FullNote open={note.full} onDrop={() => setFull(false)}>
         <div ref={fullBox} className="full-text">
