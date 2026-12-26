@@ -15,7 +15,7 @@ const list = await json(new URL('explain.json', import.meta.url))
 
 const problems = []
 const surahs = new Map()
-for (const { at, ar, fa = '', nozul = '', src } of list) {
+for (const { at, ar, fa = '', nozul = '', src, related } of list) {
   const [surah, n] = at.split(':').map(Number)
   if (!surahs.has(surah)) surahs.set(surah, { ayahs: await json(new URL(`surah-${surah}.json`, DATA)), out: [] })
   const { ayahs, out } = surahs.get(surah)
@@ -47,7 +47,16 @@ for (const { at, ar, fa = '', nozul = '', src } of list) {
   const max = (fa && nozul) || fa.includes('\n') ? MAX_BOTH : MAX
   if (length > max) problems.push(`${at} «${ar}»: ${length} نویسه است، حداکثر ${max}`)
   if (out.some((o) => o[0] === n && o[1] <= to && from <= o[2])) problems.push(`${at} «${ar}»: با مورد دیگری روی هم افتاده`)
-  out.push(nozul ? [n, from, to, fa, nozul] : [n, from, to, fa])
+  const entry = [n, from, to, fa, nozul, src]
+  // متن عربی را از خود قرآن بردار تا برای یک آیه نیازی به بارگیری سورهٔ دیگری نباشد.
+  if (related) {
+    const [s, a] = related.split(':').map(Number)
+    const verse = (await json(new URL(`surah-${s}.json`, DATA)))[a - 1]
+    const meaning = (await json(new URL(`../meanings/${s}.json`, DATA)))[a - 1]
+    if (surah !== 1 || verse?.n !== a || !meaning?.trim()) problems.push(`${at} «${ar}»: آیهٔ مرتبط نادرست است`)
+    else entry.push({ surah: s, ayah: a, arabic: verse.words.map(([w]) => w).join(' '), meaning })
+  }
+  out.push(entry)
 }
 
 if (problems.length) {

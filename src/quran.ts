@@ -3,11 +3,19 @@ import surahList from './data/surahs.json'
 
 /** joined یعنی این کلمه با کلمهٔ قبل یک ترکیب است و معنی‌شان یکی است: «أم الكتاب». */
 export type Word = [arabic: string, persian: string, joined?: 1]
+export interface RelatedVerse {
+  surah: number
+  ayah: number
+  arabic: string
+  meaning: string
+}
 /** توضیح کوتاه یک عبارت، برای جایی که ترجمه به‌تنهایی کافی نیست؛ از کلمهٔ from تا to. */
 export interface Note {
   from: number
   to: number
   text: string
+  source: string
+  related?: RelatedVerse
   /** شأن نزول: ماجرایی که آیه دربارهٔ آن نازل شده */
   nozul?: string
 }
@@ -15,6 +23,7 @@ export interface Ayah {
   n: number
   end: string
   words: Word[]
+  meaning?: string
   notes?: Note[]
 }
 /** یک بخش از سوره: چند آیهٔ پشت سر هم که یک حرف می‌زنند. سیاق آیه‌ها از همین‌ها معلوم می‌شود. */
@@ -67,8 +76,9 @@ export function loadQuranFont() {
 
 // هر سوره پروندهٔ جداست و فقط وقتی باز شود دانلود می‌شود.
 const files = import.meta.glob<Ayah[]>('./data/surah-*.json', { import: 'default' })
-// فعلاً فقط بعضی سوره‌ها توضیح دارند.
-const notes = import.meta.glob<[n: number, from: number, to: number, text: string, nozul?: string][]>('./data/explain-*.json', {
+const meanings = import.meta.glob<string[]>('./meanings/*.json', { import: 'default' })
+type RawNote = [n: number, from: number, to: number, text: string, nozul: string, source: string, related?: RelatedVerse]
+const notes = import.meta.glob<RawNote[]>('./data/explain-*.json', {
   import: 'default',
 })
 // فعلاً فقط بعضی سوره‌ها صفحهٔ «دربارهٔ سوره» دارند.
@@ -80,7 +90,7 @@ const abouts = import.meta.glob<
 >('./data/about-*.json', { import: 'default' })
 
 /** اولین آیهٔ هر جزء، به شکل [سوره، آیه] */
-const JUZ_START = [
+export const JUZ_START = [
   [1, 1], [2, 142], [2, 253], [3, 93], [4, 24], [4, 148], [5, 82], [6, 111], [7, 88], [8, 41],
   [9, 93], [11, 6], [12, 53], [15, 1], [17, 1], [18, 75], [21, 1], [23, 1], [25, 21], [27, 56],
   [29, 46], [33, 31], [36, 28], [39, 32], [41, 47], [46, 1], [51, 31], [58, 1], [67, 1], [78, 1],
@@ -110,19 +120,20 @@ export async function loadAbout(surah: number): Promise<About | undefined> {
 }
 
 export async function loadSurah(surah: number): Promise<Surah> {
-  const [ayahs, list, about] = await Promise.all([
+  const [ayahs, list, about, sentences] = await Promise.all([
     files[`./data/surah-${surah}.json`](),
-    notes[`./data/explain-${surah}.json`]?.(),
-    loadAbout(surah),
+    notes[`./data/explain-${surah}.json`]?.().catch(() => undefined),
+    loadAbout(surah).catch(() => undefined),
+    meanings[`./meanings/${surah}.json`]().catch(() => undefined),
     loadQuranFont(),
   ])
   return {
     parts: about?.parts,
-    ayahs: list
-      ? ayahs.map((ayah) => ({
-          ...ayah,
-          notes: list.filter((n) => n[0] === ayah.n).map(([, from, to, text, nozul]) => ({ from, to, text, nozul })),
-        }))
-      : ayahs,
+    ayahs: ayahs.map((ayah) => ({
+      ...ayah,
+      meaning: sentences?.[ayah.n - 1],
+      notes: list?.filter((n) => n[0] === ayah.n)
+        .map(([, from, to, text, nozul, source, related]) => ({ from, to, text, nozul, source, related })),
+    })),
   }
 }

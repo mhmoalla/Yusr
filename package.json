@@ -8,10 +8,10 @@
     "phone": "vite --host",
     "data": "node scripts/fetch-data.mjs",
     "gloss": "node scripts/glosses.mjs",
-    "ansarian": "node scripts/ansarian.mjs",
+    "search": "node scripts/search.mjs",
     "explain": "node scripts/explain.mjs",
     "about": "node scripts/about.mjs",
-    "build": "tsc --noEmit && vite build",
+    "build": "node scripts/search.mjs && tsc --noEmit && vite build",
     "preview": "vite preview"
   },
   "dependencies": {

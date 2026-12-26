@@ -138,7 +138,10 @@ function Pager(props: {
    * آنچه زیر آیه می‌آید: توضیح یک عبارت، یا اگر part صفر یا بیشتر باشد، جای آیه در سوره.
    * full یعنی کل صفحه را گرفته است.
    */
-  const [note, setNote] = useState({ text: '', nozul: '', phrase: '', part: -1, on: false, full: false })
+  const [note, setNote] = useState({
+    item: undefined as Note | undefined, phrase: '', part: -1, on: false, full: false, preview: false,
+  })
+  const related = note.item?.related
   /** عبارتی که توضیحش بعد از برداشتن انگشت هنوز روی صفحه است */
   const held = useRef<HTMLElement[]>([])
   const [hints, setHints] = useState(() => ({
@@ -208,15 +211,8 @@ function Pager(props: {
     const i = Number(el.dataset.word)
     return ayahs[page.ayah - 1].notes?.find((n) => i >= n.from && i <= n.to)
   }
-  /** معنی عبارت‌های همین صفحه پشت سر هم؛ «…» یعنی آیه پیش یا پس از این صفحه ادامه دارد. */
-  const wholeText = () => {
-    const words = ayahs[page.ayah - 1].words.slice(page.first, page.last + 1)
-    const text = words
-      .filter((w) => !w[2])
-      .map((w) => w[1])
-      .join(' ')
-    return (page.part ? '… ' : '') + text + (page.part < page.parts - 1 ? ' …' : '')
-  }
+  // ترجمه حتی در آیهٔ چندصفحه‌ای، یک جمله‌بندی مستقل از شکست سطرهای عربی دارد.
+  const wholeText = () => ayahs[page.ayah - 1].meaning ?? 'معنی آیه بار نشد. دوباره سوره را باز کن.'
 
   const holdWords = (words: HTMLElement[]) => {
     for (const el of words) el.classList.add('pulled')
@@ -247,8 +243,8 @@ function Pager(props: {
   }
   const openNote = (n: Note) =>
     setNote({
-      text: n.text,
-      nozul: n.nozul ?? '',
+      item: n,
+      preview: false,
       phrase: ayahs[page.ayah - 1].words
         .slice(n.from, n.to + 1)
         .map((w) => w[0])
@@ -258,10 +254,11 @@ function Pager(props: {
       full: false,
     })
   const openPart = () => {
-    setNote({ text: '', nozul: '', phrase: '', part: partIndex, on: true, full: false })
+    setNote({ item: undefined, preview: false, phrase: '', part: partIndex, on: true, full: false })
     learn('learned-part')
   }
-  const setFull = (full: boolean) => setNote((n) => (n.full === full ? n : { ...n, full }))
+  const setFull = (full: boolean) => setNote((n) => (n.full === full ? n : { ...n, full, preview: false }))
+  const togglePreview = () => setNote((n) => ({ ...n, preview: !n.preview }))
   // با چرخش گوشی کلمه‌ها جابه‌جا می‌شوند.
   useEffect(closeShown, [size])
 
@@ -415,14 +412,15 @@ function Pager(props: {
       if (gesture.current) return
       if (note.on && (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'Escape')) {
         e.preventDefault()
-        setFull(e.key === 'ArrowUp')
+        if (note.preview && e.key !== 'ArrowUp') togglePreview()
+        else setFull(e.key === 'ArrowUp')
       } else if (note.full) return
       else if (e.key === 'ArrowRight') settleRef.current(NEXT_SIDE)
       else if (e.key === 'ArrowLeft') settleRef.current(-NEXT_SIDE)
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [note.on, note.full])
+  }, [note.on, note.full, note.preview])
 
   // با صفحه‌کلید: رفتن روی هر کلمه با Tab ترجمه‌اش و اگر داشت توضیحش را نشان می‌دهد.
   const onFocus = (e: FocusEvent<HTMLDivElement>) => {
@@ -433,7 +431,7 @@ function Pager(props: {
     if (found) openNote(found)
   }
   const onBlur = () => {
-    if (gesture.current) return
+    if (gesture.current || note.full) return
     setGloss((g) => (g.on ? { ...g, on: false } : g))
     closeNote()
   }
@@ -450,6 +448,7 @@ function Pager(props: {
 
   // توضیح بلند در گوشی کوچک: قلم تا جایی ریز می‌شود که متن در جایش جا شود.
   const glossBox = useRef<HTMLParagraphElement>(null)
+  const [longMeaning, setLongMeaning] = useState(false)
   const noteBox = useRef<HTMLDivElement>(null)
   const fullBox = useRef<HTMLDivElement>(null)
   const hintsBox = useRef<HTMLDivElement>(null)
@@ -459,11 +458,13 @@ function Pager(props: {
     const el = glossBox.current!
     const box = el.parentElement!
     box.classList.remove('tight')
-    if (el.offsetHeight > fitFont(el, textTop, 16)) {
+    let room = fitFont(el, textTop, 16)
+    if (el.offsetHeight > room) {
       box.classList.add('tight')
-      fitFont(el, textTop, 14)
+      room = fitFont(el, textTop, gloss.whole ? 16 : 14)
     }
-  }, [gloss.text, size, textTop])
+    setLongMeaning(gloss.whole && el.offsetHeight > room)
+  }, [gloss.text, gloss.whole, size, textTop])
   // زیر آیهٔ پنج‌خطی جا کم است.
   useLayoutEffect(() => {
     fitFont(hintsBox.current!, textTop, 13)
@@ -486,7 +487,8 @@ function Pager(props: {
       full.classList.add('brief')
       fitFont(full, size.h, 15)
     }
-  }, [note.text, note.nozul, note.part, size, textTop])
+    full.parentElement!.scrollTop = 0
+  }, [note.item, note.part, note.preview, note.full, size, textTop])
 
   return (
     <>
@@ -521,7 +523,7 @@ function Pager(props: {
       <div className="above" style={{ height: textTop }}>
         <p
           ref={glossBox}
-          className={`gloss${gloss.on ? ' on' : ''}${gloss.whole ? ' whole' : ''}`}
+          className={`gloss${gloss.on && !longMeaning ? ' on' : ''}${gloss.whole ? ' whole' : ''}`}
           aria-live="polite"
         >
           {gloss.text.split(/(\[[^\]]*\]+|\([^)]*\))/).map((part, i, all) =>
@@ -539,12 +541,12 @@ function Pager(props: {
 
       <div className="below" style={{ height: textTop }}>
         <div ref={noteBox} className="explain" data-on={note.on} aria-live="polite">
-          {shown ? <PartText part={shown} /> : <NoteText nozul={note.nozul} text={note.text} />}
+          {shown ? <PartText part={shown} /> : <NoteText nozul={note.item?.nozul} text={note.item?.text ?? ''} />}
         </div>
         <div ref={hintsBox} className={showHints ? 'hints on' : 'hints'} aria-hidden={!showHints}>
           {hints.pull && <p>کلمه را لمس کن؛ معنی‌اش بالای آیه می‌آید.</p>}
-          {wholeHint && <p>شمارهٔ آیه را پایین بکش؛ معنی همهٔ آیه می‌آید.</p>}
-          {partHint && <p>شمارهٔ آیه را بالا بکش؛ می‌گوید این آیه کجای سوره است.</p>}
+          {wholeHint && <p>جای خالی را پایین بکش تا معنی کل آیه را ببینی.</p>}
+          {partHint && <p>جای خالی را بالا بکش تا پیوند آیه‌ها را ببینی.</p>}
           {hints.swipe && <p>برای آیهٔ بعد، صفحه را به {NEXT_SIDE === 1 ? 'چپ' : 'راست'} بکش.</p>}
         </div>
       </div>
@@ -587,7 +589,10 @@ function Pager(props: {
         </svg>
       </button>
 
-      <FullNote open={note.full} onDrop={() => setFull(false)}>
+      {gloss.on && longMeaning && (
+        <LongMeaning title={`${surahName}، آیهٔ ${fa(page.ayah)}`} text={gloss.text} onClose={closeShown} />
+      )}
+      <FullNote open={note.full} preview={note.preview} onDrop={() => note.preview ? togglePreview() : setFull(false)}>
         <div ref={fullBox} className="full-text">
           {shown ? (
             // سیاق: بخش قبل، همین بخش و بخش بعد
@@ -605,15 +610,50 @@ function Pager(props: {
             </div>
           ) : (
             <>
-              <p className="full-phrase" lang="ar">
-                {note.phrase}
-              </p>
-              <NoteText nozul={note.nozul} text={note.text} />
+              {note.preview && related ? (
+                <div className="related-verse" aria-live="polite">
+                  <p className="related-title">{surahs[related.surah - 1].name}، آیهٔ {fa(related.ayah)}</p>
+                  <p lang="ar">{related.arabic}</p>
+                  <p>{related.meaning}</p>
+                </div>
+              ) : (
+                <>
+                  <p className="full-phrase" lang="ar">{note.phrase}</p>
+                  {note.item && <NoteText nozul={note.item.nozul} text={note.item.text} source={note.item.source} />}
+                </>
+              )}
+              {related && (
+                <button type="button" className="related-link" onClick={togglePreview}>
+                  {note.preview ? 'بازگشت به تفسیر' : `آیهٔ مرتبط · ${surahs[related.surah - 1].name}، ${fa(related.ayah)}`}
+                  <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                    <path d={note.preview ? 'm6 3 5 5-5 5' : 'm10 3-5 5 5 5'} fill="none" stroke="currentColor" strokeWidth="1.5" />
+                  </svg>
+                </button>
+              )}
             </>
           )}
         </div>
       </FullNote>
     </>
+  )
+}
+
+function LongMeaning({ title, text, onClose }: { title: string; text: string; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  useLayoutEffect(() => {
+    const el = dialog.current!
+    el.showModal()
+    return () => el.close()
+  }, [])
+  return (
+    <dialog className="long-meaning" ref={dialog} onCancel={onClose} aria-label={title}
+      onKeyDown={(e) => e.stopPropagation()}>
+      <button type="button" onClick={onClose}>بازگشت به آیه</button>
+      <article onClick={onClose}>
+        <h2>{title}</h2>
+        <p>{text}</p>
+      </article>
+    </dialog>
   )
 }
 
@@ -640,10 +680,11 @@ function PartText({ part }: { part: Part }) {
 }
 
 /** توضیح در کل صفحه؛ با پایین کشیدن کنار می‌رود و آیه برمی‌گردد. */
-function FullNote(props: { open: boolean; onDrop: () => void; children: ReactNode }) {
-  const { open, onDrop, children } = props
+function FullNote(props: { open: boolean; preview: boolean; onDrop: () => void; children: ReactNode }) {
+  const { open, preview, onDrop, children } = props
   const box = useRef<HTMLDivElement>(null)
-  const drag = useRef<{ id: number; y: number } | null>(null)
+  const content = useRef<HTMLDivElement>(null)
+  const drag = useRef<{ id: number; y: number; top: number } | null>(null)
   const [hint, setHint] = useState(() => !learned('learned-drop'))
 
   const follow = (y: number | null) => {
@@ -653,20 +694,28 @@ function FullNote(props: { open: boolean; onDrop: () => void; children: ReactNod
   }
   const onDown = (e: PointerEvent<HTMLDivElement>) => {
     if (drag.current || !e.isPrimary || e.button !== 0) return
-    e.currentTarget.setPointerCapture(e.pointerId)
-    drag.current = { id: e.pointerId, y: e.clientY }
+    // گرفتن لمس روی خود دکمه، کلیک روی آیهٔ مرتبط را به زمینه منتقل می‌کند.
+    if (!(e.target as Element).closest('button')) e.currentTarget.setPointerCapture(e.pointerId)
+    drag.current = { id: e.pointerId, y: e.clientY, top: content.current!.scrollTop }
   }
   const onMove = (e: PointerEvent<HTMLDivElement>) => {
-    if (drag.current?.id === e.pointerId) follow(Math.max(0, e.clientY - drag.current.y))
+    const d = drag.current
+    if (d?.id !== e.pointerId) return
+    const dy = e.clientY - d.y
+    if (Math.abs(dy) > SLOP) e.currentTarget.setPointerCapture(e.pointerId)
+    content.current!.scrollTop = Math.max(0, d.top - dy)
+    if (!preview && d.top === 0) follow(Math.max(0, dy))
   }
   const onEnd = (e: PointerEvent<HTMLDivElement>) => {
     const d = drag.current
     if (d?.id !== e.pointerId) return
     drag.current = null
     follow(null)
-    if (e.type !== 'pointerup' || e.clientY - d.y < DROP_AT) return
-    learn('learned-drop')
-    setHint(false)
+    if (e.type !== 'pointerup' || d.top > 0 || e.clientY - d.y < DROP_AT) return
+    if (!preview) {
+      learn('learned-drop')
+      setHint(false)
+    }
     onDrop()
   }
 
@@ -681,8 +730,8 @@ function FullNote(props: { open: boolean; onDrop: () => void; children: ReactNod
       onPointerCancel={onEnd}
       onContextMenu={(e) => e.preventDefault()}
     >
-      {children}
-      {hint && <p className="full-hint">برای برگشتن به آیه، پایین بکش.</p>}
+      <div className="full-content" ref={content}>{children}</div>
+      {hint && !preview && <p className="full-hint">برای برگشتن به آیه، پایین بکش.</p>}
     </div>
   )
 }

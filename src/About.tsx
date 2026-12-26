@@ -7,7 +7,7 @@ import { syncBrowserBar } from './themes'
  * صفحهٔ «دربارهٔ سوره»: چند خط کلیات، بخش‌های سوره به ترتیب آیه، و چند پرسش که جوابشان با لمس باز می‌شود.
  * مقاله نیست؛ هر تکه‌اش کوتاه است و خواننده فقط همان را که می‌خواهد باز می‌کند.
  */
-export function About(props: { surah: number; onRead: (ayah: number) => void; onClose: () => void }) {
+export function About(props: { surah: number; question: number; onRead: (ayah: number) => void; onClose: () => void }) {
   const { surah, onRead, onClose } = props
   const [about, setAbout] = useState<AboutData>()
   const [failed, setFailed] = useState(false)
@@ -26,6 +26,9 @@ export function About(props: { surah: number; onRead: (ayah: number) => void; on
   useLayoutEffect(() => {
     scrollTo(0, 0)
   }, [])
+  useLayoutEffect(() => {
+    if (about && props.question) document.getElementById('question-' + props.question)?.scrollIntoView({ block: 'center' })
+  }, [about, props.question])
 
   // سوره از همین‌جا بار می‌شود تا باز شدنش بی‌مکث باشد.
   const warm = () => loadSurah(surah).catch(() => {})
@@ -114,8 +117,8 @@ export function About(props: { surah: number; onRead: (ayah: number) => void; on
           {about.qa.length > 0 && (
             <section>
               <h2>چند پرسش</h2>
-              {about.qa.map(([question, answer]) => (
-                <details key={question} className="about-qa">
+              {about.qa.map(([question, answer], i) => (
+                <details key={question} id={`question-${i + 1}`} open={props.question === i + 1} className="about-qa">
                   <summary>{question}</summary>
                   <div>
                     <NoteText text={answer} />

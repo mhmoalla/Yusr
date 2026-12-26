@@ -157,6 +157,42 @@ button {
   top: 0.25rem;
   inset-inline-end: -11px;
 }
+.guide-button {
+  position: absolute;
+  top: 0.25rem;
+  inset-inline-start: -11px;
+}
+.address-label,
+.search-status,
+.matches h2 {
+  color: var(--soft);
+  font-size: 0.9375rem;
+  font-weight: 400;
+  margin: 1.25rem 0 0.25rem;
+}
+.matches {
+  max-width: 36rem;
+  margin-inline: auto;
+}
+.matches button {
+  display: grid;
+  width: 100%;
+  text-align: start;
+  padding: 0.85rem 0;
+  gap: 0.3rem;
+  border-bottom: 1px solid var(--rule);
+}
+.matches small, .more-results {
+  color: var(--accent);
+}
+.matches [lang='ar'] {
+  font-family: inherit;
+  font-size: 1.125rem;
+}
+.matches .more-results {
+  justify-content: center;
+  border-bottom: 0;
+}
 .theme-button {
   width: 44px;
   height: 44px;
@@ -176,7 +212,7 @@ button {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.theme-button circle {
+.theme-menu .theme-button circle {
   fill: currentColor;
   stroke: none;
 }
@@ -655,6 +691,42 @@ button {
   display: inline;
   font-size: 0.85em;
 }
+.long-meaning {
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  border: none;
+  background: var(--bg);
+  color: var(--ink);
+  padding: 0 1.5rem max(2rem, env(safe-area-inset-bottom));
+  overscroll-behavior: contain;
+}
+.long-meaning[open] {
+  display: flex;
+  flex-direction: column;
+}
+.long-meaning button {
+  position: sticky;
+  top: 0;
+  text-align: start;
+  background: var(--bg);
+  padding: max(1rem, env(safe-area-inset-top)) 0 1rem;
+  color: var(--accent);
+}
+.long-meaning article {
+  margin: auto;
+  max-width: 32rem;
+  font-size: 1.25rem;
+  line-height: 2;
+}
+.long-meaning h2 {
+  color: var(--soft);
+  font-size: 1rem;
+  text-align: center;
+  margin-bottom: 1rem;
+}
 /* فاصلهٔ میان آیه و لبهٔ پایین گوشی؛ جای توضیح عبارت */
 .below {
   position: absolute;
@@ -714,9 +786,6 @@ button {
   position: absolute;
   inset: 0;
   z-index: 1;
-  padding: max(2rem, env(safe-area-inset-top)) 1.75rem max(3.5rem, env(safe-area-inset-bottom));
-  display: grid;
-  place-items: center;
   background: var(--bg);
   touch-action: none;
   user-select: none;
@@ -733,7 +802,18 @@ button {
   transform: none;
   transition: transform 0.36s cubic-bezier(0.22, 0.8, 0.24, 1);
 }
+.full-content {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: max(2rem, env(safe-area-inset-top)) 1.5rem max(3.5rem, env(safe-area-inset-bottom));
+}
 .full-text {
+  flex: none;
+  margin: auto;
+  width: 100%;
   max-width: 34rem;
   font-size: 1.5rem;
   line-height: 1.9;
@@ -748,6 +828,39 @@ button {
   line-height: 1.8;
   text-align: center;
   text-wrap: balance;
+}
+.note-source {
+  display: block;
+  margin-top: 0.3em;
+  color: var(--soft);
+  font-size: clamp(0.875rem, 0.75em, 1rem);
+  line-height: 1.7;
+}
+.related-link {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 48px;
+  margin: 0.75em auto 0;
+  padding: 0.4em 0.8em;
+  border-top: 1px solid var(--rule);
+  color: var(--accent);
+  font-size: 1rem;
+  font-weight: 500;
+}
+.related-title {
+  text-align: center;
+  font-size: 1rem;
+  color: var(--accent);
+}
+.related-verse [lang='ar'] {
+  text-align: center;
+  font-size: 1.35em;
+  line-height: 1.8;
+  text-wrap: balance;
+}
+.full-content:has(.related-verse) {
+  padding-block: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-bottom));
 }
 /* سیاق در کل صفحه: بخش قبل و بعد کم‌رنگ، بخشِ همین آیه پررنگ */
 .around > div {
@@ -773,6 +886,8 @@ button {
   inset: auto 1rem max(1rem, env(safe-area-inset-bottom));
   color: var(--soft);
   text-align: center;
+  background: var(--bg);
+  pointer-events: none;
 }
 .hints {
   max-width: 19rem;

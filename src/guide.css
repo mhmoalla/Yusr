@@ -1,0 +1,102 @@
+.guide {
+  max-width: 34rem;
+  margin: auto;
+  padding: 0 1.25rem max(2rem, env(safe-area-inset-bottom));
+  line-height: 1.95;
+}
+.guide header {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  background: var(--bg);
+  padding-top: env(safe-area-inset-top);
+  display: grid;
+  align-items: center;
+}
+.guide h1, .guide header button {
+  grid-area: 1/1;
+}
+.guide h1 {
+  font-size: 1.25rem;
+  text-align: center;
+  line-height: 3.75rem;
+  pointer-events: none;
+}
+.guide header button {
+  width: 44px;
+  height: 44px;
+  margin-inline-start: -10px;
+  display: grid;
+  place-items: center;
+}
+.guide nav {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
+  margin: 0.5rem auto 1.75rem;
+}
+.guide nav button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 0.3rem;
+  min-height: 5.25rem;
+  border-radius: 0.9rem;
+  background: var(--veil);
+  font-size: 0.875rem;
+}
+.guide nav svg, .guide h2, .guide-top, .guide dt, .gesture svg, .guide-info {
+  color: var(--accent);
+}
+.guide section, .guide nav {
+  scroll-margin-top: calc(4rem + env(safe-area-inset-top));
+  outline: none;
+}
+.guide section {
+  border-top: 1px solid var(--rule);
+  padding-block: 1.4rem;
+}
+.guide h2 {
+  font-size: 1.15rem;
+  margin-bottom: 0.6rem;
+}
+.guide p + p {margin-top: 0.75rem}
+.guide dl {
+  margin-block: 1rem;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.6rem 1rem;
+  font-size: 0.93rem;
+}
+.guide dt {
+  text-align: center;
+  background: var(--veil);
+  border-radius: 0.6rem;
+  padding: 0.15rem 0.5rem;
+  align-self: start;
+}
+.guide dd {align-self: center}
+.guide small {color: var(--soft);display: block}
+.guide-demo {
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  text-align: center;
+  background: var(--veil);
+  border-radius: 1rem;
+  padding: 0.8rem 0.25rem;
+  margin: 0.75rem 0 1rem;
+}
+.gesture {width: 50%;font-size: 0.86rem}
+.gesture svg {display: block;width: 6rem;margin: auto}
+.guide i {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 100%;
+  margin-inline-end: 0.25em;
+}
+.guide-phrase {display: grid;justify-items: center;font-size: 1.6rem}
+.guide-info {font: 2rem sans-serif;width: 42%}
+.guide-swatch {border-radius: 1.5rem;padding: 0.25rem 1rem;font-size: 0.9rem}
+.guide-top {display:block;margin:auto;min-height:44px}
