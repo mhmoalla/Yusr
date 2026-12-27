@@ -24,6 +24,13 @@ function offline(): Plugin {
         .update(JSON.stringify([shell.sort(), rest.sort(), page]))
         .digest('hex')
         .slice(0, 10)
+      // اگر دانلود نیمه‌کاره بماند، متن سوره‌ها و معنی‌ها باید زودتر از بقیه رسیده باشد.
+      const first = [/\/surah-/, /\/\d+-/, /\/explain-/, /\/about-/]
+      const rank = (file: string) => {
+        const at = first.findIndex((name) => name.test(file))
+        return at < 0 ? first.length : at
+      }
+      rest.sort((a, b) => rank(a) - rank(b))
       const source = template
         .replace('__VERSION__', version)
         .replace('__SHELL__', JSON.stringify(shell))

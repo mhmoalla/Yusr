@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Arch } from './Arch'
 import { HomeMenu } from './HomeMenu'
-import { InstallOffer } from './InstallOffer'
+import { install, InstallOffer } from './InstallOffer'
 import { fa, hasAbout, loadAbout, loadQuranFont, loadSurah } from './quran'
 import { Resume } from './Resume'
 import { plain, searchSurahs } from './search'
@@ -57,7 +57,9 @@ export function SurahList(props: {
       <Arch />
       <header className="home-head">
         <HomeMenu onGuide={() => { leave(); props.onGuide() }} onChanges={() => { leave(); props.onChanges() }}
-          onMarks={() => { leave(); props.onMarks() }} />
+          onMarks={() => { leave(); props.onMarks() }}
+          // راه نصب زیر جست‌وجو می‌آید و وسط جست‌وجو دیده نمی‌شود.
+          onInstall={() => { setQuery(''); install() }} />
         {/* قلم قرآن «ی» فارسی ندارد؛ «ي» در اول کلمه همان شکل را دارد. */}
         <h1 lang="ar">قرآن يُسر</h1>
         <ThemeMenu />
@@ -108,7 +110,7 @@ export function SurahList(props: {
         </form>
       </div>
 
-      {!query && <UpdateNotice onOpen={() => { leave(); props.onGuide() }} />}
+      {!query && <UpdateNotice onOpen={() => { leave(); props.onChanges() }} />}
       {!query && <Resume onOpen={open} />}
       {!query && <InstallOffer />}
 

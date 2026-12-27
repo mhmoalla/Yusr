@@ -514,11 +514,20 @@ button {
 .install-button svg {
   color: var(--accent);
 }
-.install p {
+.install-help {
   grid-column: 1 / -1;
   padding: 0 1rem 0.5rem;
   color: var(--soft);
   text-wrap: pretty;
+}
+.install-help ol {
+  padding-inline-start: 1.25rem;
+  list-style: persian;
+}
+.install-help svg {
+  display: inline;
+  vertical-align: -0.2em;
+  color: var(--accent);
 }
 /* خبر به‌روز شدن: مثل پیشنهاد نصب بی‌زمینه، تا زیاد در چشم نباشد */
 .update {

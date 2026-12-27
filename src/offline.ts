@@ -17,6 +17,11 @@ export function workOffline() {
     saveAll()
     // نسخهٔ تازه که آمد، سوره‌های عوض‌شده هم گرفته می‌شوند.
     worker.addEventListener('controllerchange', saveAll)
+    // برنامه روزها در پس‌زمینه باز می‌ماند؛ اگر دانلود نیمه‌کاره مانده باشد، این‌جا ادامه پیدا می‌کند.
+    addEventListener('online', saveAll)
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) saveAll()
+    })
   }
 
   // بعد از باز شدن صفحه، تا اولین نمایش کند نشود.

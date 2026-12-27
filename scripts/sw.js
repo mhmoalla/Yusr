@@ -67,14 +67,29 @@ addEventListener('fetch', (event) => {
 
 /** بقیهٔ قرآن را چندتاچندتا ذخیره می‌کند؛ اگر نیمه‌کاره بماند، دفعهٔ بعد ادامه می‌دهد. */
 let filling
+const PATIENCE = 120_000
 async function fill() {
   const cache = await caches.open(CACHE)
-  const have = new Set((await cache.keys()).map((request) => request.url))
-  const missing = REST.filter((file) => !have.has(new URL(file, HOME).href))
-  const worker = async () => {
-    for (let file; (file = missing.shift()); ) await cache.add(file)
+  const findMissing = async () => {
+    const have = new Set((await cache.keys()).map((request) => request.url))
+    return REST.filter((file) => !have.has(new URL(file, HOME).href))
   }
-  await Promise.all([worker(), worker(), worker(), worker()])
+  let missing = await findMissing()
+  // یک دانلود ناموفق نباید بقیه را نگه دارد؛ جامانده‌ها دوباره امتحان می‌شوند، تا وقتی که دست‌کم یکی‌شان برسد.
+  for (let before = Infinity; missing.length && missing.length < before; missing = await findMissing()) {
+    before = missing.length
+    const worker = async () => {
+      for (let file; (file = missing.shift()); ) {
+        // دانلودی که گیر کرده رها می‌شود، وگرنه بقیه پشت آن می‌مانند.
+        const request = new Request(file, { signal: AbortSignal.timeout?.(PATIENCE) })
+        await cache.add(request).catch((e) => {
+          // حافظهٔ گوشی پر است؛ ادامه دادن فقط اینترنت کاربر را مصرف می‌کند.
+          if (e.name === 'QuotaExceededError') missing.length = 0
+        })
+      }
+    }
+    await Promise.all([worker(), worker(), worker(), worker()])
+  }
 }
 addEventListener('message', (event) => {
   if (event.data !== 'save-all') return

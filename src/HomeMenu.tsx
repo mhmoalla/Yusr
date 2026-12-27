@@ -1,7 +1,14 @@
 import { useRef, useState } from 'react'
+import { installLabel, useCanInstall } from './InstallOffer'
 
-/** منوی گوشهٔ بالا سمت راست صفحهٔ اول: آیه‌های نشان‌شده، راهنما و آخرین تغییرات. */
-export function HomeMenu({ onMarks, onGuide, onChanges }: { onMarks: () => void; onGuide: () => void; onChanges: () => void }) {
+/** منوی گوشهٔ بالا سمت راست صفحهٔ اول: آیه‌های نشان‌شده، راهنما، آخرین تغییرات و تا وقتی نصب نشده، نصب. */
+export function HomeMenu({ onMarks, onGuide, onChanges, onInstall }: {
+  onMarks: () => void
+  onGuide: () => void
+  onChanges: () => void
+  onInstall: () => void
+}) {
+  const canInstall = useCanInstall()
   const [open, setOpen] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
 
@@ -42,6 +49,14 @@ export function HomeMenu({ onMarks, onGuide, onChanges }: { onMarks: () => void;
               </svg>
               آخرین تغییرات
             </button>
+            {canInstall && (
+              <button type="button" className="theme" onClick={() => { close(); onInstall() }}>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14" />
+                </svg>
+                {installLabel}
+              </button>
+            )}
           </nav>
         </>
       )}

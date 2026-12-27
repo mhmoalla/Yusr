@@ -3,7 +3,7 @@ import { hasUnseenChanges, markChangesSeen } from './changesSeen'
 import { isStale, onStale } from './offline'
 
 /**
- * پیام به‌روز شدن در صفحهٔ اول؛ با لمسش «راهنما» باز می‌شود.
+ * پیام به‌روز شدن در صفحهٔ اول؛ با لمسش «آخرین تغییرات» باز می‌شود.
  * اگر این صفحه هنوز نسخهٔ قبلی باشد، همان لمس نسخهٔ تازه را هم می‌آورد.
  */
 export function UpdateNotice({ onOpen }: { onOpen: () => void }) {
@@ -14,9 +14,8 @@ export function UpdateNotice({ onOpen }: { onOpen: () => void }) {
   if (!(stale || unseen) || closed?.stale === stale) return null
 
   const open = () => {
+    // خود صفحهٔ «آخرین تغییرات» ثبت می‌کند که تغییرها دیده شده‌اند.
     onOpen()
-    // راهنما با این نشانه می‌فهمد که پیام دیده شده؛ بعد از بارگذاری دوباره هم می‌ماند.
-    history.replaceState({ ...history.state, news: true }, '')
     if (stale) location.reload()
   }
   const close = () => {
@@ -32,7 +31,7 @@ export function UpdateNotice({ onOpen }: { onOpen: () => void }) {
           <path d="M12 3.5 13.9 10.1 20.5 12 13.9 13.9 12 20.5 10.1 13.9 3.5 12 10.1 10.1z" />
         </svg>
         <span>
-          امکانات برنامه بیشتر شد. <b>راهنما</b>
+          امکانات برنامه بیشتر شد. <b>آخرین تغییرات</b>
         </span>
       </button>
       <button type="button" className="install-close" aria-label="بستن پیام به‌روز شدن" onClick={close}>

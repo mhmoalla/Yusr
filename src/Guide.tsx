@@ -1,5 +1,4 @@
 import { useLayoutEffect } from 'react'
-import { markChangesSeen } from './changesSeen'
 import { loadQuranFont } from './quran'
 import { themes } from './themes'
 import './guide.css'
@@ -52,10 +51,6 @@ export function Guide({ topic, onClose }: { topic?: string; onClose: () => void 
     if (topic) goTo(topic, 'instant')
     loadQuranFont().catch(() => {})
   }, [topic])
-  useLayoutEffect(() => {
-    // از پیام به‌روز شدن آمده است (UpdateNotice.tsx).
-    if (history.state?.news) markChangesSeen()
-  }, [])
   const jump = (id: string) => goTo(id, matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth')
   return (
     <main className="guide">
@@ -123,7 +118,7 @@ export function Guide({ topic, onClose }: { topic?: string; onClose: () => void 
         <div className="guide-demo">{themes.map((t) => <span className="guide-swatch" key={t.id} style={{color:t.ink, background:t.bg}}>{t.name}</span>)}</div>
         <p>در فهرست، از نشان پالت بالا سمت چپ، رنگ دلخواهت را انتخاب کن. اندازهٔ نوشته هم همان‌جاست؛ سه «الف» کوچک تا بزرگ.</p>
         <p>داخل سوره، بلندگوی بالا سمت چپ را بزن تا اول تلاوت و بعد ترجمهٔ هر آیه پخش شود. صفحه خودش ورق می‌خورد و پخش ادامه پیدا می‌کند. برای قطع صدا دوباره بزن یا خودت ورق بزن. اگر معنی یا توضیحی را باز کرده باشی، صفحه تا بستن آن ورق نمی‌خورد. صدا اینترنت می‌خواهد.</p>
-        <p>برای نصب، پیشنهاد نصب صفحهٔ اول یا گزینهٔ «افزودن به صفحهٔ اصلی» را در منوی مرورگر بزن. در آیفون از منوی اشتراک‌گذاری استفاده کن. برنامهٔ نصب‌شده بعد از اولین باز شدن، بدون اینترنت هم کار می‌کند.</p>
+        <p>برای نصب، در صفحهٔ اول یا منوی بالای آن «نصب روی گوشی» را بزن. اگر با یک لمس نصب نشود، همان‌جا راهش را می‌گوید. اگر لینک را داخل تلگرام یا برنامهٔ دیگری باز کرده‌ای، اول آن را در کروم یا سافاری باز کن. برنامهٔ نصب‌شده بعد از اولین باز شدن، بدون اینترنت هم کار می‌کند.</p>
       </section>
       <button type="button" className="guide-top" onClick={() => jump('topics')}>برگشت به فهرست راهنما ↑</button>
     </main>
