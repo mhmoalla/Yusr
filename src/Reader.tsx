@@ -24,6 +24,7 @@ const SHOW_AT = 22 // از این مقدار کشیدن، ترجمه (پایین
 const HIDE_AT = 12
 const FULL_AT = 150 // از این مقدار بالا کشیدن، توضیح کل صفحه را می‌گیرد
 const DROP_AT = 60 // در حالت تمام‌صفحه، از این مقدار پایین کشیدن آیه برمی‌گردد
+const EDGE = 40 // در حالت تمام‌صفحه، لمس این‌قدر از لبهٔ چپ و راست، حتی روی متن، آیه را برمی‌گرداند
 const SIDE = 1 / 3 // لمس این سهم از چپ و راست صفحه ورق می‌زند؛ لمس وسط کاری نمی‌کند تا هر تماسی آیه را عوض نکند
 
 type Gesture = {
@@ -902,8 +903,7 @@ function PartText({ part }: { part: Part }) {
 }
 
 /**
- * توضیح در کل صفحه؛ با پایین کشیدن کنار می‌رود و آیه برمی‌گردد.
- * در آیهٔ مرتبط (preview) لمس جای خالیِ اطراف متن هم همین کار را می‌کند.
+ * توضیح یا آیهٔ مرتبط (preview) در کل صفحه؛ با پایین کشیدن یا لمس اطراف متن کنار می‌رود و آیه برمی‌گردد.
  */
 function FullNote(props: { open: boolean; preview: boolean; onClose: () => void; children: ReactNode }) {
   const { open, preview, onClose, children } = props
@@ -927,7 +927,8 @@ function FullNote(props: { open: boolean; preview: boolean; onClose: () => void;
       x: e.clientX,
       y: e.clientY,
       top: content.current!.scrollTop,
-      blank: !target.closest('p, button'),
+      // متن بلند همهٔ صفحه را پر می‌کند؛ لبهٔ چپ و راست همیشه «اطراف» حساب می‌شود.
+      blank: !target.closest('p, button') || (!target.closest('button') && Math.min(e.clientX, innerWidth - e.clientX) < EDGE),
       moved: false,
     }
   }
@@ -946,8 +947,9 @@ function FullNote(props: { open: boolean; preview: boolean; onClose: () => void;
     drag.current = null
     follow(null)
     if (e.type !== 'pointerup') return
-    if (preview && d.blank && !d.moved) return onClose()
-    if (d.top > 0 || e.clientY - d.y < DROP_AT) return
+    const around = d.blank && !d.moved
+    const dropped = d.top === 0 && e.clientY - d.y >= DROP_AT
+    if (!around && !dropped) return
     learn('learned-drop')
     setHint(false)
     onClose()
@@ -965,7 +967,7 @@ function FullNote(props: { open: boolean; preview: boolean; onClose: () => void;
       onContextMenu={(e) => e.preventDefault()}
     >
       <div className="full-content" ref={content}>{children}</div>
-      {hint && !preview && <p className="full-hint">برای برگشتن به آیه، پایین بکش.</p>}
+      {hint && !preview && <p className="full-hint">برای برگشتن به آیه، پایین بکش یا اطراف متن را لمس کن.</p>}
     </div>
   )
 }

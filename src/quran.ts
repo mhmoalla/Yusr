@@ -102,10 +102,13 @@ const countUntil = (starts: number[][], surah: number, ayah: number) =>
 /** جزئی که این آیه در آن است */
 const juzAt = (surah: number, ayah: number) => countUntil(JUZ_START, surah, ayah)
 
-/** «صفحهٔ ۴۲»، «صفحهٔ ۵۹۹ و ۶۰۰»: جای این آیه‌ها در مصحف ۶۰۴ صفحه‌ای مدینه */
+/** صفحه‌ای از مصحف ۶۰۴ صفحه‌ای مدینه که این آیه در آن است */
+export const mushafPage = (surah: number, ayah: number) => countUntil(pages, surah, ayah)
+
+/** «صفحهٔ ۴۲»، «صفحهٔ ۵۹۹ و ۶۰۰»: جای این آیه‌ها در مصحف */
 export function mushafPageLabel(surah: number, from: number, to: number) {
-  const first = countUntil(pages, surah, from)
-  const last = countUntil(pages, surah, to)
+  const first = mushafPage(surah, from)
+  const last = mushafPage(surah, to)
   return `صفحهٔ ${fa(first)}${last > first ? ` و ${fa(last)}` : ''}`
 }
 

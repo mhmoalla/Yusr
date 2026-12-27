@@ -461,14 +461,17 @@ button {
   grid-area: 2 / 2;
   min-width: 0;
   display: flex;
+  /* با نوشتهٔ خیلی بزرگ روی گوشی باریک، آیه و صفحه با هم به خط بعد می‌روند. */
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 0.5rem;
+  column-gap: 0.5rem;
 }
 .resume-name {
   font-size: 1.5rem;
   line-height: 1.4;
 }
 .resume-ayah {
+  white-space: nowrap;
   color: var(--accent);
 }
 .resume-ayah::before {
@@ -934,6 +937,8 @@ button {
   flex-direction: column;
   overflow-y: auto;
   overscroll-behavior: contain;
+  /* جعبهٔ پیمایشی none را از .full نمی‌گیرد؛ بی این، گوشی کشیدن را خودش برمی‌دارد و صفحه پایین نمی‌رود. */
+  touch-action: none;
   padding: max(2rem, env(safe-area-inset-top)) 1.5rem max(3.5rem, env(safe-area-inset-bottom));
 }
 .full-text {
@@ -949,6 +954,8 @@ button {
   margin-top: 0.7em;
 }
 .full-text .full-phrase {
+  width: fit-content;
+  margin-inline: auto;
   color: var(--soft);
   font-size: 1.35em;
   line-height: 1.8;

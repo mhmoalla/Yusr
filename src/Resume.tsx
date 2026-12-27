@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { lastPlaces } from './lastRead'
-import { fa, loadSurah, surahs } from './quran'
+import { fa, loadSurah, mushafPage, surahs } from './quran'
 
 const LABELS = ['ادامهٔ خواندن', 'جای قبلی', 'قبل‌تر از آن']
 
@@ -41,7 +41,7 @@ export function Resume({ onOpen }: { onOpen: (surah: number, ayah: number) => vo
               <span className="resume-name" lang="ar">
                 {surahs[surah - 1].name}
               </span>
-              <span className="resume-ayah">آیهٔ {fa(ayah)}</span>
+              <span className="resume-ayah">آیهٔ {fa(ayah)} ص {fa(mushafPage(surah, ayah))}</span>
             </span>
             {/* پیکان رو به جلوِ خواندن: در راست‌به‌چپ، چپ */}
             <svg className="resume-go" viewBox="0 0 24 24" aria-hidden="true">
