@@ -6,7 +6,7 @@ import { Reader } from './Reader'
 import { Guide } from './Guide'
 import { SurahList } from './SurahList'
 
-// نشانی‌ها: «#/» فهرست سوره‌ها، «#/2/15» آیهٔ ۱۵ سورهٔ ۲، «#/97/about» صفحهٔ «دربارهٔ سوره»، «#/help/move» بخشی از راهنما
+// نشانی‌ها: «#/» فهرست سوره‌ها، «#/2/15» آیهٔ ۱۵ سورهٔ ۲، «#/2/0» صفحهٔ عنوان سورهٔ ۲،«#/97/about» صفحهٔ «دربارهٔ سوره»، «#/help/move» بخشی از راهنما
 type Route = { guide: true; topic?: string } | { changes: true } | { surah: number; about: true; question: number } | { surah: number; ayah: number }
 function readRoute(): Route | null {
   const help = /^#\/help(?:\/(\w+))?$/.exec(location.hash)
@@ -17,7 +17,7 @@ function readRoute(): Route | null {
   if (!surahs.some((s) => s.id === surah)) return null
   if (m?.[2] === 'about' && hasAbout(surah))
     return { surah, about: true as const, question: Number(location.hash.split('/')[3]) || 0 }
-  return { surah, ayah: Number(m?.[2]) || 1 }
+  return { surah, ayah: m?.[2] === '0' ? 0 : Number(m?.[2]) || 1 }
 }
 
 export function App() {
@@ -48,5 +48,6 @@ export function App() {
   if ('changes' in route) return <ChangeLog onHelp={(topic) => go(`help/${topic}`)} onClose={close} />
   if ('about' in route)
     return <About key={route.surah} surah={route.surah} question={route.question} onRead={(ayah) => go(`${route.surah}/${ayah}`)} onClose={close} />
-  return <Reader key={`${route.surah}/${route.ayah}`} surah={route.surah} startAyah={route.ayah} onClose={close} />
+  return <Reader key={`${route.surah}/${route.ayah}`} surah={route.surah} startAyah={route.ayah}
+    onAbout={(surah) => go(`${surah}/about`)} onClose={close} />
 }

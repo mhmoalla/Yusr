@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
 import { NoteText } from './NoteText'
-import { fa, juzLabel, loadAbout, loadQuranFont, loadSurah, rangeLabel, surahs, type About as AboutData } from './quran'
+import { loadAbout, loadQuranFont, loadSurah, rangeLabel, surahs, type About as AboutData } from './quran'
+import { SurahFacts } from './SurahFacts'
 import { syncBrowserBar } from './themes'
 
 /**
@@ -11,7 +12,7 @@ export function About(props: { surah: number; question: number; onRead: (ayah: n
   const { surah, onRead, onClose } = props
   const [about, setAbout] = useState<AboutData>()
   const [failed, setFailed] = useState(false)
-  const { name, ayahs } = surahs[surah - 1]
+  const { name } = surahs[surah - 1]
 
   const load = useCallback(() => {
     setFailed(false)
@@ -71,26 +72,7 @@ export function About(props: { surah: number; question: number; onRead: (ayah: n
 
       {about && (
         <>
-          {/* مشخصات سوره در یک نگاه؛ هر ردیف یک خط */}
-          <dl className="about-facts">
-            <dt>محل نزول</dt>
-            <dd>
-              {about.place}
-              {about.placeNote && <small> ({about.placeNote})</small>}
-            </dd>
-            <dt>تعداد آیه</dt>
-            <dd>{fa(ayahs)}</dd>
-            <dt>جزء</dt>
-            <dd>{juzLabel(surah)}</dd>
-            <dt>موضوع</dt>
-            <dd>{about.topic}</dd>
-            {about.names && (
-              <>
-                <dt>نام دیگر</dt>
-                <dd>{about.names}</dd>
-              </>
-            )}
-          </dl>
+          <SurahFacts surah={surah} about={about} />
 
           <div className="about-intro">
             <NoteText text={about.intro} />

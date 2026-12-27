@@ -667,17 +667,27 @@ button {
 .more {
   color: var(--soft);
 }
+/* بالای آیهٔ اول سوره؛ کوچک‌تر از خود آیه. بلندی سطرش در layout.ts است. */
+.basmala {
+  font-size: 0.7em;
+  color: var(--soft);
+  text-align: center;
+  white-space: nowrap;
+  transition: opacity 0.2s;
+}
 /* با قلم فارسی، تا با متن آیه اشتباه نشود */
 .more {
   font-family: 'Vazirmatn Variable', Tahoma, sans-serif;
   text-align: center;
 }
+.pulling .basmala,
 .pulling .word,
 .pulling .end,
 .pulling .more {
   opacity: 0.35;
 }
 /* انگشت برداشته شده و معنی یا توضیح مانده است: بقیهٔ آیه باید کنارش خوانا بماند. */
+.pulling.resting .basmala,
 .pulling.resting .word,
 .pulling.resting .end,
 .pulling.resting .more {
@@ -994,6 +1004,45 @@ button {
 }
 .mushaf-page.off {
   opacity: 0;
+}
+
+/* صفحهٔ عنوان، میان آخر یک سوره و آیهٔ اول سورهٔ بعد */
+.surah-title {
+  width: min(22rem, 100vw - 2.5rem);
+}
+.surah-title h1 {
+  color: var(--accent);
+  font-size: 3.5rem;
+  font-weight: 400;
+  line-height: 1.8;
+  text-align: center;
+}
+/* گوشی افقی: نام کوچک‌تر تا مشخصات و لینک زیرش جا شوند. */
+@media (max-height: 24rem) {
+  .surah-title h1 {
+    font-size: 2.25rem;
+    line-height: 1.6;
+  }
+}
+/* به صفحهٔ «دربارهٔ سوره» می‌رود؛ برگشت از آن به همین‌جاست. */
+.surah-more {
+  min-height: 48px;
+  margin: 0.5rem auto 0;
+  padding-inline: 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--accent);
+  font-weight: 500;
+}
+/* سورهٔ آن سمت هنوز نرسیده است. کمی دیرتر پیدا می‌شود تا در اینترنت خوب چشمک نزند. */
+.waiting {
+  position: absolute;
+  inset: auto 1.25rem max(2.5rem, env(safe-area-inset-bottom));
+  color: var(--soft);
+  text-align: center;
+  pointer-events: none;
+  animation: appear 0.3s 0.4s both;
 }
 
 .back {

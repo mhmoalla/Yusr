@@ -50,7 +50,7 @@ export interface About {
 }
 export interface Surah {
   ayahs: Ayah[]
-  parts?: Part[]
+  about?: About
 }
 
 export const surahs = surahList
@@ -138,7 +138,7 @@ export async function loadSurah(surah: number): Promise<Surah> {
     loadQuranFont(),
   ])
   return {
-    parts: about?.parts,
+    about,
     ayahs: ayahs.map((ayah) => ({
       ...ayah,
       meaning: sentences?.[ayah.n - 1],

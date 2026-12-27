@@ -2,11 +2,13 @@ import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import type { FocusEvent, PointerEvent, ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { GoTo } from './GoTo'
+import { hintsLeft, learnHint } from './hints'
 import { rememberPlace } from './lastRead'
-import { metricsFor, paginate, type Metrics, type Page, type Token } from './layout'
+import { hasBasmala, metricsFor, paginate, type Metrics, type Page, type Token } from './layout'
 import { NoteText } from './NoteText'
-import { fa, loadSurah, mushafPageLabel, rangeLabel, surahs, type Ayah, type Note, type Part, type RelatedVerse, type Surah } from './quran'
+import { fa, hasAbout, loadSurah, mushafPageLabel, rangeLabel, surahs, type Ayah, type Note, type Part, type RelatedVerse, type Surah } from './quran'
 import { useSound } from './sound'
+import { SurahFacts } from './SurahFacts'
 import { syncBrowserBar } from './themes'
 
 /**
@@ -59,18 +61,28 @@ const learn = (key: string) => {
   }
 }
 
-export function Reader(props: { surah: number; startAyah: number; onClose: () => void }) {
-  const { surah, startAyah, onClose } = props
-  const [data, setData] = useState<Surah>()
-  const [failed, setFailed] = useState(false)
+export function Reader(props: { surah: number; startAyah: number; onAbout: (surah: number) => void; onClose: () => void }) {
+  const { surah, startAyah, onAbout, onClose } = props
+  /** سوره‌های بارشده؛ سورهٔ قبل و بعد هم وقتی خواننده به مرزشان برسد این‌جا می‌آیند. */
+  const [books, setBooks] = useState<Record<number, Surah>>({})
+  const [failed, setFailed] = useState<number[]>([])
+  const asked = useRef(new Set<number>())
   const [size, setSize] = useState<{ w: number; h: number }>()
   const stage = useRef<HTMLDivElement>(null)
 
-  const load = useCallback(() => {
-    setFailed(false)
-    loadSurah(surah).then(setData, () => setFailed(true))
-  }, [surah])
-  useEffect(load, [load])
+  const load = useCallback((id: number) => {
+    if (!surahs[id - 1] || asked.current.has(id)) return
+    asked.current.add(id)
+    setFailed((list) => list.filter((n) => n !== id))
+    loadSurah(id).then(
+      (book) => setBooks((all) => ({ ...all, [id]: book })),
+      () => {
+        asked.current.delete(id)
+        setFailed((list) => [...list, id])
+      },
+    )
+  }, [])
+  useEffect(() => load(surah), [load, surah])
   useEffect(syncBrowserBar, [])
 
   useLayoutEffect(() => {
@@ -87,13 +99,13 @@ export function Reader(props: { surah: number; startAyah: number; onClose: () =>
 
   return (
     <main className="reader" ref={stage}>
-      {data && size && size.w > 0 && (
-        <Pager surah={surah} ayahs={data.ayahs} parts={data.parts} size={size} startAyah={startAyah} />
+      {books[surah] && size && size.w > 0 && (
+        <Pager books={books} failed={failed} load={load} size={size} startSurah={surah} startAyah={startAyah} onAbout={onAbout} />
       )}
-      {failed && (
+      {!books[surah] && failed.includes(surah) && (
         <div className="failed" role="alert">
           <p>سوره بار نشد. اینترنت را بررسی کن.</p>
-          <button type="button" onClick={load}>
+          <button type="button" onClick={() => load(surah)}>
             دوباره
           </button>
         </div>
@@ -107,23 +119,71 @@ export function Reader(props: { surah: number; startAyah: number; onClose: () =>
   )
 }
 
-function Pager(props: {
-  surah: number
-  ayahs: Ayah[]
-  parts?: Part[]
-  size: { w: number; h: number }
-  startAyah: number
-}) {
-  const { surah, ayahs, parts, size, startAyah } = props
-  const metrics = useMemo(() => metricsFor(size.w, size.h), [size])
-  const pages = useMemo(() => paginate(ayahs, parts, metrics), [ayahs, parts, metrics])
+/** صفحهٔ عنوان سوره، پیش از آیهٔ اول؛ آیه‌اش صفر است. سوره‌ای که نیست، عنوان هم ندارد. */
+const titlePage = (surah: number): Page | undefined =>
+  surahs[surah - 1] && { surah, ayah: 0, to: 0, part: 0, parts: 1, lines: [], first: 0, last: 0 }
 
-  // جای کاربر با «آیه و کلمه» نگه داشته می‌شود تا با چرخش گوشی گم نشود.
+const NO_AYAHS: Ayah[] = []
+
+function Pager(props: {
+  books: Record<number, Surah>
+  /** سوره‌هایی که بار نشدند */
+  failed: number[]
+  load: (surah: number) => void
+  size: { w: number; h: number }
+  startSurah: number
+  startAyah: number
+  onAbout: (surah: number) => void
+}) {
+  const { books, failed, load, size, startSurah, startAyah, onAbout } = props
+  const metrics = useMemo(() => metricsFor(size.w, size.h), [size])
+  /** صفحه‌بندی هر سوره یک بار حساب می‌شود، وقتی نوبتش برسد. */
+  const paged = useMemo(() => new Map<number, ReturnType<typeof paginate>>(), [metrics])
+  const pagesOf = (id: number) => {
+    const book = books[id]
+    if (book && !paged.has(id)) paged.set(id, paginate(id, book.ayahs, book.about?.parts, metrics))
+    return paged.get(id)
+  }
+
+  // جای کاربر با «آیه و کلمه» نگه داشته می‌شود تا با چرخش گوشی گم نشود. آیهٔ صفر یعنی صفحهٔ عنوان سوره.
   const [pos, setPos] = useState(() => ({
-    ayah: Math.min(ayahs.length, Math.max(1, startAyah)),
-    word: 0,
+    surah: startSurah,
+    ayah: Math.min(surahs[startSurah - 1].ayahs, Math.max(0, startAyah)),
+    // بعد از به‌روز شدن خودکار برنامه (offline.ts)، آیهٔ چندصفحه‌ای از همان صفحه می‌آید.
+    word: Number(history.state?.word) || 0,
   }))
-  const page = pages.at(pos.ayah, pos.word)
+  const { surah } = pos
+  const ayahs = books[surah]?.ayahs ?? NO_AYAHS
+  const parts = books[surah]?.about?.parts
+  const page = pos.ayah ? pagesOf(surah)!.at(pos.ayah, pos.word) : titlePage(surah)!
+  const onTitle = !page.ayah
+
+  /**
+   * صفحه‌ای که delta صفحه بعد (یا قبل) از from است. میان آخر یک سوره و اول سورهٔ بعد، صفحهٔ عنوان می‌آید.
+   * undefined یعنی قرآن تمام شده یا آن سوره هنوز بار نشده است.
+   */
+  const near = (from: Page, delta: number) => {
+    const way = Math.sign(delta)
+    let p: Page | undefined = from
+    for (let left = Math.abs(delta); p && left; left--) {
+      if (p.ayah) p = pagesOf(p.surah)!.near(p, way) ?? titlePage(way > 0 ? p.surah + 1 : p.surah)
+      else if (way > 0) p = pagesOf(p.surah)?.at(1, 0)
+      else {
+        const before = books[p.surah - 1]?.ayahs
+        p = before && pagesOf(p.surah - 1)!.at(before.length, before[before.length - 1].words.length - 1)
+      }
+    }
+    return p
+  }
+  /** کاربر خواسته به این سمت برود (1 بعد، ‎-1 قبل) ولی سورهٔ آن سمت هنوز بار نشده است؛ تا بیاید خودش ورق می‌خورد. */
+  const [waiting, setWaiting] = useState(0)
+  /** سوره‌ای که از صفحهٔ عنوان به آن سمت می‌رسیم */
+  const surahToward = (way: number) => (way > 0 ? surah : surah - 1)
+  useEffect(() => {
+    // سورهٔ بعد کمی پیش از رسیدن بار می‌شود. سورهٔ قبل فقط در صفحهٔ عنوان، وگرنه با هر باز شدن سوره‌ای بی‌خود دانلود می‌شد.
+    if (!near(page, 3)) load(onTitle ? surah : surah + 1)
+    if (onTitle) load(surah - 1)
+  }, [books, surah, page.ayah, page.part])
   /** بخشی از سوره که آیه‌های این صفحه در آن‌اند؛ ‎-1 اگر سوره بخش‌بندی نشده باشد */
   const partIndex = parts?.findIndex((p) => page.ayah >= p.from && page.ayah <= p.to) ?? -1
   const part = parts?.[partIndex]
@@ -144,17 +204,12 @@ function Pager(props: {
   const related = note.item?.related
   /** عبارتی که توضیحش بعد از برداشتن انگشت هنوز روی صفحه است */
   const held = useRef<HTMLElement[]>([])
-  const [hints, setHints] = useState(() => ({
-    pull: !learned('learned-pull'),
-    lift: !learned('learned-lift'),
-    whole: !learned('learned-whole'),
-    part: !learned('learned-part'),
-    sides: !learned('learned-sides'),
-  }))
+  const [hints, setHints] = useState(hintsLeft)
 
   useEffect(() => {
-    history.replaceState(history.state, '', `#/${surah}/${pos.ayah}`)
-  }, [surah, pos.ayah])
+    // صفحهٔ عنوان هم نشانی خودش را دارد («#/2/0») تا بعد از به‌روز شدن خودکار همان بیاید.
+    history.replaceState({ ...history.state, word: pos.word }, '', `#/${surah}/${pos.ayah}`)
+  }, [surah, pos.ayah, pos.word])
 
   const readOffset = () => new DOMMatrixReadOnly(getComputedStyle(track.current!).transform).m41
   const moveTrack = (x: number, ms = 0) => {
@@ -164,16 +219,23 @@ function Pager(props: {
   }
 
   const settle = (delta: number, speed = 0) => {
-    const next = pages.near(page, delta)
+    const next = near(page, delta)
     let from = readOffset()
+    if (delta && !next && onTitle && surahs[surahToward(delta) - 1]) {
+      // سورهٔ آن سمت هنوز بار نشده است.
+      setWaiting(delta)
+      load(surahToward(delta))
+    }
     if (delta && next) {
       closeNote()
       flushSync(() => {
-        setPos({ ayah: next.ayah, word: next.first })
+        setWaiting(0)
+        setPos({ surah: next.surah, ayah: next.ayah, word: next.first })
         setGloss((g) => ({ ...g, on: false }))
       })
       // فقط با ورق زدن ثبت می‌شود؛ سر زدن به یک سوره جای خواندن را عوض نمی‌کند.
-      rememberPlace({ surah, ayah: pos.ayah }, { surah, ayah: next.ayah })
+      // صفحهٔ عنوان، آیهٔ اول همان سوره حساب می‌شود.
+      rememberPlace({ surah, ayah: pos.ayah || 1 }, { surah: next.surah, ayah: next.ayah || 1 })
       // صفحه‌ها یک خانه جابه‌جا شدند؛ ریل همان‌قدر برعکس می‌رود تا پرشی دیده نشود.
       from += delta * NEXT_SIDE * size.w
       moveTrack(from)
@@ -188,7 +250,7 @@ function Pager(props: {
   const goTo = (ayah: number) => {
     closeNote()
     setGloss((g) => ({ ...g, on: false }))
-    setPos({ ayah, word: 0 })
+    setPos({ surah, ayah, word: 0 })
     moveTrack(0)
   }
 
@@ -270,7 +332,7 @@ function Pager(props: {
     })
   const openPart = () => {
     setNote({ item: undefined, preview: false, phrase: '', part: partIndex, on: true, full: false })
-    learn('learned-part')
+    learnHint('part')
   }
   // هنگام بستن، آیهٔ مرتبط تا آخر پایین رفتنِ صفحه سر جایش می‌ماند تا متن وسط حرکت عوض نشود.
   const setFull = (full: boolean) => setNote((n) => (n.full === full ? n : { ...n, full, preview: !full && n.preview }))
@@ -281,11 +343,13 @@ function Pager(props: {
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (gesture.current || !e.isPrimary || e.button !== 0) return
-    e.currentTarget.setPointerCapture(e.pointerId)
     const target = e.target as Element
+    // گرفتن لمس روی «اطلاعات بیشتر» نمی‌گذارد کلیک به خود دکمه برسد؛ اگر کشیده شد، در onPointerMove گرفته می‌شود.
+    if (!target.closest('button')) e.currentTarget.setPointerCapture(e.pointerId)
     const el = wordAt(target)
     const startOffset = readOffset()
     moveTrack(startOffset)
+    setWaiting(0)
     gesture.current = {
       id: e.pointerId,
       x: e.clientX,
@@ -298,7 +362,7 @@ function Pager(props: {
       ayah: ayahAt(target),
       note: el ? noteAt(el) : undefined,
       blank: !el,
-      outside: !target.closest('.ayah'),
+      outside: !target.closest('.ayah, button'),
       trail: [{ x: e.clientX, t: e.timeStamp }],
     }
   }
@@ -311,6 +375,7 @@ function Pager(props: {
 
     if (g.mode === 'wait') {
       if (Math.hypot(dx, dy) < SLOP) return
+      e.currentTarget.setPointerCapture(e.pointerId)
       // توضیحِ باز با هر لمسی بسته می‌شود، مگر این‌که کاربر بخواهد با بالا کشیدن بزرگش کند.
       const up = -dy > Math.abs(dx)
       const open = held.current
@@ -325,7 +390,7 @@ function Pager(props: {
         g.mode = 'pull'
         moveTrack(0, 200)
         holdWords(g.words)
-      } else if (dy > 0) {
+      } else if (dy > 0 && !onTitle) {
         // انگشت روی هیچ کلمه‌ای نیست: همهٔ کلمه‌های صفحه، یا آیه‌ای که شماره‌اش زیر انگشت است، با هم پایین می‌آیند.
         g.mode = 'whole'
         moveTrack(0, 200)
@@ -353,7 +418,7 @@ function Pager(props: {
       g.trail.push({ x: e.clientX, t: e.timeStamp })
       while (g.trail.length > 2 && e.timeStamp - g.trail[0].t > 90) g.trail.shift()
       const toward = dx * NEXT_SIDE < 0 ? 1 : -1
-      moveTrack(g.startOffset + (pages.near(page, toward) ? dx : dx * 0.25))
+      moveTrack(g.startOffset + (near(page, toward) ? dx : dx * 0.25))
     } else if (g.mode === 'pull' || g.mode === 'whole' || g.mode === 'lift') {
       // کلمه با کمی مقاومت دنبال انگشت می‌آید و از خط خودش زیاد دور نمی‌شود.
       const way = g.mode === 'lift' ? -1 : 1
@@ -370,7 +435,7 @@ function Pager(props: {
       } else if (pull >= SHOW_AT) {
         const whole = g.mode === 'whole'
         if (!gloss.on) whole ? setGloss(wholeMeaning(g.ayah)) : showWord(g.words[0])
-        learn(whole ? 'learned-whole' : 'learned-pull')
+        learnHint(whole ? 'whole' : 'pull')
       } else if (pull < HIDE_AT && gloss.on) setGloss((s) => ({ ...s, on: false }))
     } else if (g.mode === 'grow') setFull(-dy >= DROP_AT)
   }
@@ -398,7 +463,7 @@ function Pager(props: {
       rest(g.words)
       if (!g.note && hints.part) setHints((h) => ({ ...h, part: false }))
       if (g.note && hints.lift) {
-        learn('learned-lift')
+        learnHint('lift')
         setHints((h) => ({ ...h, lift: false }))
       }
       return
@@ -422,7 +487,7 @@ function Pager(props: {
         // لمس سمتی که صفحهٔ بعد آن‌جاست به بعدی می‌رود و سمت دیگر به قبلی. اگر چیزی باز بود، لمس اول فقط آن را می‌بندد.
         const side = g.x < size.w * SIDE ? -1 : g.x > size.w * (1 - SIDE) ? 1 : 0
         if (side) {
-          learn('learned-sides')
+          learnHint('sides')
           if (hints.sides) setHints((h) => ({ ...h, sides: false }))
           return settle(side * NEXT_SIDE)
         }
@@ -432,7 +497,7 @@ function Pager(props: {
         showWord(g.words[0])
         holdWords(g.words)
         rest(g.words)
-        learn('learned-pull')
+        learnHint('pull')
         if (hints.pull) setHints((h) => ({ ...h, pull: false }))
       }
     }
@@ -441,6 +506,13 @@ function Pager(props: {
 
   const settleRef = useRef(settle)
   settleRef.current = settle
+  // سوره‌ای که منتظرش بودیم رسید.
+  useEffect(() => {
+    if (!waiting || !near(page, waiting)) return
+    // settle از flushSync استفاده می‌کند که وسط effect کار نمی‌کند.
+    const timer = setTimeout(() => settleRef.current(waiting))
+    return () => clearTimeout(timer)
+  }, [books, waiting])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (gesture.current) return
@@ -469,7 +541,7 @@ function Pager(props: {
     closeNote()
   }
 
-  const textTop = (size.h - page.lines.length * metrics.lineHeight) / 2
+  const textTop = (size.h - page.lines.length * metrics.lineHeight - (hasBasmala(page) ? metrics.basmala : 0)) / 2
   // حرکت‌ها یکی‌یکی گفته می‌شوند: معنی کلمه، نقطهٔ زیر عبارت (اگر روی صفحه هست)، معنی همهٔ آیه، جای آیه در سوره.
   const hasNote = ayahs
     .slice(page.ayah - 1, page.to)
@@ -478,7 +550,7 @@ function Pager(props: {
   const wholeHint = hints.whole && !hints.pull && !liftHint
   const partHint = hints.part && !hints.pull && !liftHint && !hints.whole && !!part
   // در هر آیه‌ای می‌آیند، نه فقط آیهٔ اول: خیلی‌ها با «ادامهٔ خواندن» یا جستجو وسط سوره باز می‌کنند.
-  const showHints = !gloss.on && !note.on && (hints.pull || liftHint || wholeHint || partHint || hints.sides)
+  const showHints = !onTitle && !gloss.on && !note.on && (hints.pull || liftHint || wholeHint || partHint || hints.sides)
   const surahName = surahs[surah - 1].name
   /** بخشی که الان زیر آیه یا در تمام‌صفحه نشان داده می‌شود */
   const shown = parts?.[note.part]
@@ -545,16 +617,31 @@ function Pager(props: {
       >
         <div className="track" ref={track}>
           {[-2, -1, 0, 1, 2].map((d) => {
-            const p = pages.near(page, d)
+            const p = near(page, d)
             if (!p) return null
             return (
               <div
-                key={`${p.ayah}-${p.part}`}
+                key={`${p.surah}-${p.ayah}-${p.part}`}
                 className="panel"
                 inert={d !== 0}
                 style={{ transform: `translate3d(${d * NEXT_SIDE * size.w}px, 0, 0)` }}
               >
-                <AyahText page={p} ayahs={ayahs} metrics={metrics} />
+                {p.ayah ? (
+                  <AyahText page={p} ayahs={books[p.surah].ayahs} metrics={metrics} />
+                ) : (
+                  <div className="surah-title">
+                    <h1 lang="ar">{surahs[p.surah - 1].name}</h1>
+                    <SurahFacts surah={p.surah} about={books[p.surah]?.about} />
+                    {hasAbout(p.surah) && (
+                      <button type="button" className="surah-more" onClick={() => onAbout(p.surah)}>
+                        اطلاعات بیشتر
+                        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                          <path d="m10 3-5 5 5 5" fill="none" stroke="currentColor" strokeWidth="1.5" />
+                        </svg>
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             )
           })}
@@ -615,10 +702,18 @@ function Pager(props: {
       </div>
       {/* با آمدن توضیح یا سیاق، پایین صفحه مال آن است. */}
       <p ref={pageBox} className={note.on || (showHints && hintsLow) ? 'mushaf-page off' : 'mushaf-page'} aria-hidden={note.on}>
-        {mushafPageLabel(surah, page.ayah, page.to)}
+        {!onTitle && mushafPageLabel(surah, page.ayah, page.to)}
       </p>
+      {waiting !== 0 && (
+        <p className="waiting" role="status">
+          {failed.includes(surahToward(waiting))
+            ? 'سوره بار نشد. اینترنت را بررسی کن و دوباره ورق بزن.'
+            : 'سوره دارد بار می‌شود…'}
+        </p>
+      )}
 
-      <div className={gloss.on ? 'where off' : 'where'}>
+      {/* در صفحهٔ عنوان، نام سوره وسط صفحه است و آیه‌ای برای شنیدن نیست. */}
+      {!onTitle && <div className={gloss.on ? 'where off' : 'where'}>
         {sound.state === 'failed' ? (
           <span role="alert">صدا پخش نشد. اینترنت را بررسی کن.</span>
         ) : (
@@ -631,9 +726,9 @@ function Pager(props: {
             {part && <span className="where-part">{part.title}</span>}
           </GoTo>
         )}
-      </div>
+      </div>}
 
-      <button
+      {!onTitle && <button
         type="button"
         className="listen"
         data-state={sound.state}
@@ -654,7 +749,7 @@ function Pager(props: {
             />
           )}
         </svg>
-      </button>
+      </button>}
 
       {gloss.on && longMeaning && (
         <LongMeaning title={`${surahName}، ${rangeLabel(gloss)}`} text={gloss.text} onClose={closeShown} />
@@ -869,6 +964,11 @@ const AyahText = memo(function AyahText({ page, ayahs, metrics }: { page: Page; 
   }
   return (
     <div className="ayah" lang="ar" style={{ fontSize: metrics.fontSize, lineHeight: `${metrics.lineHeight}px` }}>
+      {hasBasmala(page) && (
+        <p className="basmala" style={{ lineHeight: `${metrics.basmala}px` }}>
+          بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ
+        </p>
+      )}
       {page.lines.map((line, row) => (
         <div className="line" key={row}>
           {page.part > 0 && row === 0 && (

@@ -46,7 +46,7 @@ addEventListener('fetch', (event) => {
   const url = new URL(request.url)
   if (request.method !== 'GET' || !url.href.startsWith(HOME)) return
   if (request.mode === 'navigate') {
-    // صفحه همیشه فوری از ذخیره باز می‌شود؛ نسخهٔ تازه پشت صحنه می‌آید و دفعهٔ بعد دیده می‌شود.
+    // صفحه همیشه فوری از ذخیره باز می‌شود؛ نسخهٔ تازه پشت صحنه می‌آید و src/offline.ts سر فرصت صفحه را عوض می‌کند.
     if (url.origin + url.pathname !== HOME) return
     event.respondWith(caches.open(CACHE).then((cache) => cache.match(HOME)).then((page) => page ?? fetch(request)))
   } else if (url.href.startsWith(HOME + 'assets/')) {

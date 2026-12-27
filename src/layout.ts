@@ -8,6 +8,7 @@ export interface Token {
 
 /** یک صفحه: چند آیهٔ کوتاه پشت سر هم، یک آیهٔ کامل، یا بخشی از آیه‌ای که در یک صفحه جا نمی‌شود. */
 export interface Page {
+  surah: number
   /** اولین و آخرین آیهٔ صفحه */
   ayah: number
   to: number
@@ -26,6 +27,8 @@ export interface Metrics {
   fontSize: number
   lineHeight: number
   gap: number
+  /** بلندی سطر «بسم الله» بالای آیهٔ اول */
+  basmala: number
 }
 
 const clamp = (min: number, v: number, max: number) => Math.min(max, Math.max(min, v))
@@ -34,8 +37,13 @@ export function metricsFor(width: number, height: number): Metrics {
   // اگر کاربر قلم مرورگر را بزرگ کرده باشد، آیه هم به همان نسبت بزرگ می‌شود.
   const scale = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 || 1
   const fontSize = Math.round(clamp(34, Math.min(width, height) * 0.1, 54) * scale)
-  return { width, height, fontSize, lineHeight: Math.round(fontSize * 2), gap: fontSize * 0.26 }
+  return { width, height, fontSize, lineHeight: Math.round(fontSize * 2), gap: fontSize * 0.26, basmala: Math.round(fontSize * 1.6) }
 }
+
+/** در حمد خودش آیهٔ اول است و توبه «بسم الله» ندارد. */
+const startsWithBasmala = (surah: number) => surah !== 1 && surah !== 9
+/** بالای این صفحه «بسم الله» می‌آید؟ */
+export const hasBasmala = (page: Page) => page.ayah === 1 && page.part === 0 && startsWithBasmala(page.surah)
 
 /** بیشترین تعداد خط در هر صفحه؛ بقیهٔ آیه با «…» به صفحهٔ بعد می‌رود. */
 const MAX_LINES = 5
@@ -67,7 +75,7 @@ function breakLines(from: number, to: number, limit: number, width: (i: number) 
  * صفحه‌های هر بخش سوره فقط وقتی لازم شود حساب می‌شود، نه همهٔ سوره با هم؛
  * وگرنه باز شدن سورهٔ بلندی مثل بقره روی گوشی مکث می‌کند.
  */
-export function paginate(ayahs: Ayah[], parts: Part[] | undefined, m: Metrics) {
+export function paginate(surah: number, ayahs: Ayah[], parts: Part[] | undefined, m: Metrics) {
   const ctx = document.createElement('canvas').getContext('2d')!
   ctx.font = `${m.fontSize}px "${QURAN_FONT}"`
   ctx.direction = 'rtl'
@@ -87,7 +95,11 @@ export function paginate(ayahs: Ayah[], parts: Part[] | undefined, m: Metrics) {
   const maxWidth = Math.min(m.width - 32, 760)
   // بالای آیه همیشه جای ترجمهٔ کلمه می‌ماند؛ پایین هم همان اندازه تا آیه وسط بماند.
   const reserve = clamp(84, m.height * 0.18, 170)
-  const maxLines = Math.max(1, Math.min(MAX_LINES, Math.floor((m.height - 2 * reserve) / m.lineHeight)))
+  /** بیشترین تعداد خط صفحه‌ای که با آیهٔ n شروع می‌شود؛ در صفحهٔ کوچک، «بسم الله» جای یک خط را می‌گیرد. */
+  const maxLinesAt = (n: number) => {
+    const head = n === 1 && startsWithBasmala(surah) ? m.basmala : 0
+    return Math.max(1, Math.min(MAX_LINES, Math.floor((m.height - 2 * reserve - head) / m.lineHeight)))
+  }
   const moreWidth = m.fontSize // جای «…» آخر صفحه‌ای که آیه‌اش ادامه دارد و اول صفحهٔ بعدش
 
   // کم‌عرض‌ترین حالتی که تعداد خط را زیاد نکند، تا خط‌ها هم‌اندازه شوند.
@@ -106,6 +118,7 @@ export function paginate(ayahs: Ayah[], parts: Part[] | undefined, m: Metrics) {
   /** صفحه‌های یک آیه به‌تنهایی */
   const split = (ayah: Ayah, widths: number[]): Page[] => {
     const count = widths.length
+    const maxLines = maxLinesAt(ayah.n)
     const widthIn = (from: number, to: number) => (i: number) =>
       widths[i] + (i === to - 1 && to < count ? moreWidth : 0) + (i === from && from > 0 ? moreWidth : 0)
     const linesOf = (from: number, to: number) => breakLines(from, to, maxWidth, widthIn(from, to))
@@ -135,6 +148,7 @@ export function paginate(ayahs: Ayah[], parts: Part[] | undefined, m: Metrics) {
     }
 
     return ranges.map(([from, to], part) => ({
+      surah,
       ayah: ayah.n,
       to: ayah.n,
       part,
@@ -166,7 +180,7 @@ export function paginate(ayahs: Ayah[], parts: Part[] | undefined, m: Metrics) {
           row.push(w)
           sum += w / maxWidth
         }
-        if (j > k && breakLines(0, row.length, maxWidth, (i) => row[i]).length > Math.min(GROUP_LINES, maxLines)) break
+        if (j > k && breakLines(0, row.length, maxWidth, (i) => row[i]).length > Math.min(GROUP_LINES, maxLinesAt(list[k].n))) break
         const c = 1000 + sum * sum + cost[j + 1]
         if (c < cost[k]) [cost[k], next[k]] = [c, j + 1]
       }
@@ -183,6 +197,7 @@ export function paginate(ayahs: Ayah[], parts: Part[] | undefined, m: Metrics) {
       const tokens = group.flatMap((ayah) => ayah.words.map((_, i) => ({ n: ayah.n, i })))
       const row = widths.slice(k, end).flat()
       pages.push({
+        surah,
         ayah: group[0].n,
         to: group[group.length - 1].n,
         part: 0,
