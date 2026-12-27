@@ -8,9 +8,10 @@ import { plain, searchSurahs } from './search'
 import { SearchResults } from './SearchResults'
 import { ThemeMenu } from './ThemeMenu'
 import { syncBrowserBar } from './themes'
+import { UpdateNotice } from './UpdateNotice'
 
-// بعد از برگشتن از یک سوره، فهرست همان‌جایی است که بود.
-let lastScroll = 0
+// بعد از برگشتن از یک سوره یا به‌روز شدن خودکار (offline.ts)، فهرست همان‌جایی است که بود.
+let lastScroll = Number(history.state?.scroll) || 0
 let lastQuery = ''
 
 export function SurahList(props: {
@@ -107,6 +108,7 @@ export function SurahList(props: {
         </form>
       </div>
 
+      {!query && <UpdateNotice onOpen={() => { leave(); props.onChanges() }} />}
       {!query && <Resume onOpen={open} />}
       {!query && <InstallOffer />}
 

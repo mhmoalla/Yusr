@@ -1,5 +1,6 @@
 import { useLayoutEffect } from 'react'
 import { changes } from './changes'
+import { markChangesSeen } from './changesSeen'
 import type { GuideTopic } from './Guide'
 import './guide.css'
 
@@ -8,6 +9,7 @@ const day = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { day: 'numeric', mont
 export function ChangeLog({ onHelp, onClose }: { onHelp: (topic: GuideTopic) => void; onClose: () => void }) {
   useLayoutEffect(() => {
     window.scrollTo(0, 0)
+    markChangesSeen()
   }, [])
   return (
     <main className="guide">

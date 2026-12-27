@@ -24,21 +24,34 @@ export function workOffline() {
   keepFresh(worker)
 }
 
-const CHECK_EVERY = 10 * 60_000
+const CHECK_EVERY = 60_000
 
-/** کاری که با بارگذاری دوباره از دست می‌رود: جست‌وجوی نوشته‌شده، متن تمام‌صفحه، پخش صدا */
-const BUSY = '.search button, .full.on, dialog[open], .listen[data-state="on"], .listen[data-state="loading"]'
+/** صفحهٔ اول وقتی عوض می‌شود که این‌قدر به آن دست نخورده باشد؛ وگرنه لمس کاربر گم می‌شود. */
+const CALM = 1500
+
+/** کاری که با بارگذاری دوباره از دست می‌رود: جست‌وجو، منوی باز، متن تمام‌صفحه، پخش صدا */
+const BUSY = '.search button, .search input:focus, .theme-backdrop, .full.on, dialog[open], .listen[data-state="on"], .listen[data-state="loading"]'
+
+/** نسخهٔ تازه آماده است، ولی این صفحه هنوز نسخهٔ قبلی است. */
+let stale = false
+let changed = () => {}
+/** برای پیام صفحهٔ اول (UpdateNotice.tsx) */
+export const isStale = () => stale
+export const onStale = (listener: () => void) => {
+  changed = listener
+  return () => {
+    changed = () => {}
+  }
+}
 
 /**
- * نسخهٔ تازه خودش جای نسخهٔ باز را می‌گیرد؛ کاربر نباید کاری بکند یا خبر داشته باشد.
+ * نسخهٔ تازه خودش جای نسخهٔ باز را می‌گیرد؛ لازم نیست کاربر صفحه را پایین بکشد.
  * برنامهٔ نصب‌شده روزها در پس‌زمینه باز می‌ماند، پس با هر بار برگشتن به آن هم دنبال نسخهٔ تازه می‌گردیم.
  * صفحه فقط وقتی عوض می‌شود که مزاحم نباشد: وقتی کاربر از برنامه بیرون رفته،
- * یا در صفحهٔ اول است و هنوز به چیزی دست نزده.
+ * یا در صفحهٔ اول است و همان لحظه به چیزی دست نمی‌زند. کسی که وسط خواندن است، با برگشتن به صفحهٔ اول نسخهٔ تازه را می‌بیند.
  */
 function keepFresh(worker: ServiceWorkerContainer) {
-  /** نسخهٔ تازه آماده است، ولی این صفحه هنوز نسخهٔ قبلی است. */
-  let stale = false
-  let touched = false
+  let touched = 0
   let controlled = !!worker.controller
   let checked = Date.now()
 
@@ -47,20 +60,27 @@ function keepFresh(worker: ServiceWorkerContainer) {
     if (!stale || !navigator.onLine || document.querySelector(BUSY)) return
     // جای خواندن در نشانی می‌ماند؛ در راهنما و «دربارهٔ سوره» جای صفحه گم می‌شود، پس آن‌جا صبر می‌کنیم.
     const quiet = document.hidden ? '.home, .reader' : '.home'
-    if (document.querySelector(quiet) && (document.hidden || !touched)) location.reload()
+    if (!document.querySelector(quiet) || (!document.hidden && Date.now() - touched < CALM)) return
+    // فهرست سوره‌ها (SurahList.tsx) از همان‌جا که بود می‌آید.
+    if (document.querySelector('.home')) history.replaceState({ ...history.state, scroll: scrollY }, '')
+    location.reload()
   }
 
-  for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => (touched = true), { capture: true, passive: true })
+  for (const type of ['pointerdown', 'pointerup', 'keydown', 'scroll'])
+    addEventListener(type, () => (touched = Date.now()), { capture: true, passive: true })
 
   worker.addEventListener('controllerchange', () => {
     // بار اول، خود همین نسخه ذخیره شده است، نه نسخه‌ای تازه‌تر.
-    stale = controlled
+    if (controlled && !stale) {
+      stale = true
+      changed()
+      setInterval(refresh, 500)
+    }
     controlled = true
     refresh()
   })
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return refresh()
-    touched = false
     if (Date.now() - checked < CHECK_EVERY) return
     checked = Date.now()
     worker.getRegistration().then((r) => r?.update()).catch(() => {})

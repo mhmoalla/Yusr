@@ -6,6 +6,15 @@ const KEY = 'hints-left'
 /** نشانه‌های کسی که پیش از آمدن KEY هم در برنامه خوانده است */
 const TRACES = ['last-read', ...['pull', 'lift', 'whole', 'part', 'sides', 'swipe', 'drop'].map((name) => `learned-${name}`)]
 
+/** این کاربر پیش از این هم در برنامه خوانده است. */
+export function hasReadBefore() {
+  try {
+    return [KEY, ...TRACES].some((key) => localStorage.getItem(key) !== null)
+  } catch {
+    return false
+  }
+}
+
 /**
  * راهنماهایی که این کاربر هنوز لازم دارد.
  * فهرست فقط یک بار، در اولین خواندن، ثبت می‌شود؛ پس راهنمایی که در نسخهٔ بعد اضافه شود
@@ -15,7 +24,7 @@ function left(): string[] {
   try {
     let saved = localStorage.getItem(KEY)
     if (saved === null) {
-      saved = TRACES.some((key) => localStorage.getItem(key) !== null) ? '' : ALL.join(',')
+      saved = hasReadBefore() ? '' : ALL.join(',')
       localStorage.setItem(KEY, saved)
     }
     return saved.split(',')

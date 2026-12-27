@@ -517,6 +517,18 @@ button {
   color: var(--soft);
   text-wrap: pretty;
 }
+/* خبر به‌روز شدن: مثل پیشنهاد نصب بی‌زمینه، تا زیاد در چشم نباشد */
+.update {
+  margin-bottom: 0.25rem;
+}
+.update .install-button {
+  padding-block: 0.5rem;
+}
+.update b {
+  display: block;
+  color: var(--accent);
+  font-weight: 600;
+}
 .no-surah:not(:empty) {
   margin-top: 2.5rem;
   color: var(--soft);
