@@ -11,11 +11,17 @@ const MAX = 175 // بیشتر از این در فاصلهٔ زیر آیه جا �
 const MAX_BOTH = 240 // شأن نزول و توضیح روی هم؛ اگر جا نشود بقیه‌اش در حالت تمام‌صفحه دیده می‌شود
 
 const json = async (url) => JSON.parse(await readFile(url, 'utf8'))
+/** آیه‌های یک سوره بارها لازم می‌شود؛ هر پرونده یک بار خوانده می‌شود. */
+const cache = new Map()
+const once = (path) => {
+  if (!cache.has(path)) cache.set(path, json(new URL(path, DATA)))
+  return cache.get(path)
+}
 const list = await json(new URL('explain.json', import.meta.url))
 
 const problems = []
 const surahs = new Map()
-for (const { at, ar, fa = '', nozul = '', src, related } of list) {
+for (const { at, ar, fa = '', nozul = '', src, related, relatedSrc } of list) {
   const [surah, n] = at.split(':').map(Number)
   if (!surahs.has(surah)) surahs.set(surah, { ayahs: await json(new URL(`surah-${surah}.json`, DATA)), out: [] })
   const { ayahs, out } = surahs.get(surah)
@@ -51,9 +57,11 @@ for (const { at, ar, fa = '', nozul = '', src, related } of list) {
   // متن عربی را از خود قرآن بردار تا برای یک آیه نیازی به بارگیری سورهٔ دیگری نباشد.
   if (related) {
     const [s, a] = related.split(':').map(Number)
-    const verse = (await json(new URL(`surah-${s}.json`, DATA)))[a - 1]
-    const meaning = (await json(new URL(`../meanings/${s}.json`, DATA)))[a - 1]
-    if (surah !== 1 || verse?.n !== a || !meaning?.trim()) problems.push(`${at} «${ar}»: آیهٔ مرتبط نادرست است`)
+    const verse = s >= 1 && s <= 114 ? (await once(`surah-${s}.json`))[a - 1] : undefined
+    const meaning = verse && (await once(`../meanings/${s}.json`))[a - 1]
+    // حمد پیش از این قاعده نوشته شده و چند آیهٔ مرتبطش در این دو تفسیر نیامده است.
+    if (surah !== 1 && !/^(نمونه|المیزان) [۰-۹]+\/[۰-۹]+$/.test(relatedSrc ?? '')) problems.push(`${at} «${ar}»: منبع آیهٔ مرتبط نیامده`)
+    if (verse?.n !== a || !meaning?.trim() || related === at) problems.push(`${at} «${ar}»: آیهٔ مرتبط نادرست است`)
     else entry.push({ surah: s, ayah: a, arabic: verse.words.map(([w]) => w).join(' '), meaning })
   }
   out.push(entry)

@@ -11,6 +11,8 @@ const topics = [
   ['context', 'سیر آیه‌ها', 'M9 6h11M9 12h11M9 18h11M4 6h.1M4 12h.1M4 18h.1'],
   ['sound', 'صدا و نمایش', 'M3 9h4l5-4v14l-5-4H3zM15 9q3 3 0 6m3-9q6 6 0 12'],
 ] as const
+/** بخش‌های راهنما؛ topics فهرست بالای آن است. */
+export type GuideTopic = (typeof topics)[number][0] | 'topics'
 
 type Motion = 'tap' | 'up' | 'down' | 'right' | 'left'
 function Gesture({ motion, label }: { motion: Motion; label: string }) {
@@ -18,11 +20,12 @@ function Gesture({ motion, label }: { motion: Motion; label: string }) {
   return (
     <div className="gesture">
       <svg viewBox="0 0 110 86" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <g transform={`rotate(${turn} 55 38)`}>
+        {/* فلشِ رو به پایین کنار دست است، وگرنه خود دست آن را می‌پوشاند. */}
+        <g transform={`${motion === 'down' ? 'translate(-20 2) ' : ''}rotate(${turn} 55 38)`}>
           {motion === 'tap' ? <circle cx="55" cy="38" r="13" opacity=".5" /> :
             <path d="M37 38h38m-9-9 9 9-9 9" strokeDasharray="3 4 3 4 3 4 30" />}
         </g>
-        <g transform={motion === 'right' ? 'translate(-23 0)' : motion === 'left' ? 'translate(23 0)' : motion === 'up' ? 'translate(0 11)' : motion === 'down' ? 'translate(0 -14)' : ''}>
+        <g transform={motion === 'right' ? 'translate(-23 0)' : motion === 'left' ? 'translate(23 0)' : motion === 'up' ? 'translate(0 11)' : motion === 'down' ? 'translate(6 -8)' : ''}>
           <circle cx="55" cy="38" r="7" stroke="none" fill="currentColor" opacity=".2" />
           <path fill="var(--bg)" d="M52 56V39a3 3 0 0 1 6 0v12q5-4 7 1 5-2 6 2 6-1 6 5v5q0 7-5 10H55L44 61q-3-7 4-5l4 4z"/>
         </g>
@@ -32,20 +35,27 @@ function Gesture({ motion, label }: { motion: Motion; label: string }) {
   )
 }
 
-export function Guide({ onClose }: { onClose: () => void }) {
+/** فقط بالا و پایین می‌رود؛ scrollIntoView گاهی صفحه را به پهلو هم جابه‌جا می‌کرد. */
+function goTo(id: string, behavior: ScrollBehavior) {
+  const target = document.getElementById(id)
+  if (!target) return
+  target.focus({ preventScroll: true })
+  const top = target.getBoundingClientRect().top + scrollY - parseFloat(getComputedStyle(target).scrollMarginTop)
+  scrollTo({ top, behavior })
+}
+
+/** topic: بخشی که راهنما از همان‌جا باز می‌شود */
+export function Guide({ topic, onClose }: { topic?: string; onClose: () => void }) {
   useLayoutEffect(() => {
     window.scrollTo(0, 0)
+    if (topic) goTo(topic, 'instant')
     loadQuranFont().catch(() => {})
-  }, [])
-  const jump = (id: string) => {
-    const target = document.getElementById(id)!
-    target.focus({ preventScroll: true })
-    target.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
-  }
+  }, [topic])
+  const jump = (id: string) => goTo(id, matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth')
   return (
     <main className="guide">
       <header>
-        <button type="button" onClick={onClose} aria-label="بازگشت به فهرست">
+        <button type="button" onClick={onClose} aria-label="بازگشت">
           <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"/></svg>
         </button>
         <h1>راهنمای یُسر</h1>
@@ -73,15 +83,16 @@ export function Guide({ onClose }: { onClose: () => void }) {
       </section>
       <section id="move" tabIndex={-1}>
         <h2>ورق زدن و ادامهٔ خواندن</h2>
-        <div className="guide-demo"><Gesture motion="right" label="به راست، بعدی" /><Gesture motion="left" label="به چپ، قبلی" /></div>
-        <p>«…» یعنی آیه ادامه دارد. برای رفتن به آیه‌ای دیگر، نام سوره در بالای صفحه را بزن و شمارهٔ آیه را وارد کن.</p>
-        <p>با ورق زدن، جای خواندنت ذخیره می‌شود. دفعهٔ بعد از «ادامهٔ خواندن» وارد شو.</p>
+        <div className="guide-demo"><Gesture motion="tap" label="لمس سمت راست، قبلی" /><Gesture motion="tap" label="لمس سمت چپ، بعدی" /></div>
+        <p>جای خالیِ سمت چپ را لمس کن تا صفحهٔ بعد بیاید و سمت راست را تا صفحهٔ قبل. لمس وسط ورق نمی‌زند. می‌توانی صفحه را هم بکشی: به راست برای بعدی و به چپ برای قبلی. اگر معنی یا توضیحی باز باشد، لمس اول آن را می‌بندد.</p>
+        <p>آیه‌های کوتاه کنار هم در یک صفحه می‌آیند. «…» یعنی آیه ادامه دارد. برای رفتن به آیه‌ای دیگر، نام سوره در بالای صفحه را بزن و شمارهٔ آیه را وارد کن. عدد پایین صفحه، شمارهٔ صفحهٔ همین آیه در مصحف مدینه است.</p>
+        <p>با ورق زدن، جای خواندنت ذخیره می‌شود. دفعهٔ بعد از «ادامهٔ خواندن» زیر جست‌وجو وارد شو. سه جای آخر می‌ماند؛ آن را به راست بکش تا جای قبلی بیاید.</p>
       </section>
       <section id="meaning" tabIndex={-1}>
         <h2>معنی کلمه یا کل آیه</h2>
         <div className="guide-demo"><Gesture motion="tap" label="لمس کلمه" /><Gesture motion="down" label="جای خالی را پایین بکش" /></div>
         <p>روی کلمه بزن تا معنی‌اش را ببینی. گاهی چند کلمه با هم یک معنی دارند. با لمس دوباره، معنی بسته می‌شود.</p>
-        <p>برای خواندن معنی روان کل آیه، جای خالی یا نشان پایان آیه را پایین بکش. اگر متن بلند باشد، می‌توانی آن را بالا و پایین ببری.</p>
+        <p>برای خواندن معنی روان، جای خالی را پایین بکش. اگر چند آیه در صفحه باشد، معنی همه با شماره می‌آید. برای معنی فقط یک آیه، نشان پایان همان آیه را پایین بکش. اگر متن بلند باشد، می‌توانی آن را بالا و پایین ببری.</p>
       </section>
       <section id="note" tabIndex={-1}>
         <h2>تفسیر و شأن نزول</h2>
@@ -92,11 +103,11 @@ export function Guide({ onClose }: { onClose: () => void }) {
         <p><i className="dot-explain" /> نقطهٔ آبی یعنی توضیح دارد.</p>
         <p><i className="dot-nozul" /> نقطهٔ نارنجی یعنی ماجرای نزول آیه را می‌توانی بخوانی.</p>
         <p>بیشتر بالا بکش تا توضیح با نشانی کتاب تمام‌صفحه شود. برای برگشت، پایین بکش.</p>
-        <p>در حمد، آیهٔ ۷، «أَنْعَمْتَ عَلَيْهِمْ» را بالا بکش. با لمس «آیهٔ مرتبط» می‌بینی چه کسانی نعمت گرفته‌اند. بعد «بازگشت به تفسیر» را بزن.</p>
+        <p>زیر بعضی توضیح‌ها «آیهٔ مرتبط» هست. مثلاً در حمد، آیهٔ ۷، «أَنْعَمْتَ عَلَيْهِمْ» را بالا بکش. با لمس «آیهٔ مرتبط» می‌بینی چه کسانی نعمت گرفته‌اند. برای برگشت به آیه، اطراف متن را لمس کن یا پایین بکش. «بازگشت به تفسیر» هم توضیح را دوباره می‌آورد.</p>
       </section>
       <section id="context" tabIndex={-1}>
         <h2>این آیه کجای سوره است؟</h2>
-        <div className="guide-demo"><span className="guide-info">ⓘ</span><Gesture motion="up" label="جای خالی را بالا بکش" /></div>
+        <div className="guide-demo"><div className="gesture guide-info"><b aria-hidden="true">ⓘ</b><span>کنار نام سوره را بزن</span></div><Gesture motion="up" label="جای خالی را بالا بکش" /></div>
         <p>در فهرست، نشان ⓘ کنار سوره را بزن تا موضوع، سیر آیه‌ها و پرسش‌ها را ببینی. هر بخش را لمس کن تا از همان‌جا بخوانی.</p>
         <p>هنگام خواندن، جای خالی را بالا بکش تا ارتباط این آیه با آیات قبلی روشن شود. بیشتر بالا بکش تا بخش‌های کناری را هم ببینی.</p>
       </section>
@@ -104,8 +115,8 @@ export function Guide({ onClose }: { onClose: () => void }) {
         <h2>صدا، رنگ صفحه و نصب</h2>
         <div className="guide-demo">{themes.map((t) => <span className="guide-swatch" key={t.id} style={{color:t.ink, background:t.bg}}>{t.name}</span>)}</div>
         <p>در فهرست، از نشان پالت بالا سمت چپ، رنگ دلخواهت را انتخاب کن.</p>
-        <p>داخل سوره، بلندگوی بالا سمت چپ را بزن تا اول تلاوت و بعد ترجمه پخش شود. برای قطع صدا دوباره بزن. صدا اینترنت می‌خواهد.</p>
-        <p>برای نصب، پیشنهاد نصب صفحهٔ اول یا گزینهٔ «افزودن به صفحهٔ اصلی» را در منوی مرورگر بزن. در آیفون از منوی اشتراک‌گذاری استفاده کن.</p>
+        <p>داخل سوره، بلندگوی بالا سمت چپ را بزن تا اول تلاوت و بعد ترجمهٔ هر آیهٔ صفحه پخش شود. برای قطع صدا دوباره بزن. صدا اینترنت می‌خواهد.</p>
+        <p>برای نصب، پیشنهاد نصب صفحهٔ اول یا گزینهٔ «افزودن به صفحهٔ اصلی» را در منوی مرورگر بزن. در آیفون از منوی اشتراک‌گذاری استفاده کن. برنامهٔ نصب‌شده بعد از اولین باز شدن، بدون اینترنت هم کار می‌کند.</p>
       </section>
       <button type="button" className="guide-top" onClick={() => jump('topics')}>برگشت به فهرست راهنما ↑</button>
     </main>

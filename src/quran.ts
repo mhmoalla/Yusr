@@ -1,4 +1,5 @@
 import hafsUrl from 'kfgqpc-uthmanic-script-hafs-regular/arabic.otf?url'
+import pages from './data/pages.json'
 import surahList from './data/surahs.json'
 
 /** joined یعنی این کلمه با کلمهٔ قبل یک ترکیب است و معنی‌شان یکی است: «أم الكتاب». */
@@ -95,9 +96,18 @@ export const JUZ_START = [
   [9, 93], [11, 6], [12, 53], [15, 1], [17, 1], [18, 75], [21, 1], [23, 1], [25, 21], [27, 56],
   [29, 46], [33, 31], [36, 28], [39, 32], [41, 47], [46, 1], [51, 31], [58, 1], [67, 1], [78, 1],
 ]
-/** جزئی که این آیه در آن است: تعداد جزءهایی که تا این آیه شروع شده‌اند */
-const juzAt = (surah: number, ayah: number) =>
-  JUZ_START.filter(([s, a]) => s < surah || (s === surah && a <= ayah)).length
+/** چندمین جزء یا صفحه: تعداد آن‌هایی که تا این آیه شروع شده‌اند */
+const countUntil = (starts: number[][], surah: number, ayah: number) =>
+  starts.filter(([s, a]) => s < surah || (s === surah && a <= ayah)).length
+/** جزئی که این آیه در آن است */
+const juzAt = (surah: number, ayah: number) => countUntil(JUZ_START, surah, ayah)
+
+/** «صفحهٔ ۴۲»، «صفحهٔ ۵۹۹ و ۶۰۰»: جای این آیه‌ها در مصحف ۶۰۴ صفحه‌ای مدینه */
+export function mushafPageLabel(surah: number, from: number, to: number) {
+  const first = countUntil(pages, surah, from)
+  const last = countUntil(pages, surah, to)
+  return `صفحهٔ ${fa(first)}${last > first ? ` و ${fa(last)}` : ''}`
+}
 
 /** «۳۰»، «۱ تا ۳»: جزء یا جزءهایی که سوره در آن‌هاست */
 export function juzLabel(surah: number) {

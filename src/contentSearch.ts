@@ -11,21 +11,32 @@ const SHORT = /ذٰل|هٰذ|هٰؤ|لٰك|رحمٰن|إلٰه|أولٰئ/
  * رسم قرآن را به املای امروز برمی‌گرداند تا با نوشتهٔ کاربر بخواند:
  * «العٰلمين» ← «العالمین»، «الصلوٰة» ← «الصلاة»، «هدىٰهم» ← «هداهم»، «موسىٰ» ← «موسی»
  */
-const modern = (word: string) =>
+const modern = (text: string) =>
   plain(
-    SHORT.test(word)
-      ? word
-      : word
-          .replace(/وٰا|وٰ(?=ة)|ىٰ(?=\p{L})/gu, 'ا')
-          .replace(/ىٰ/g, 'ى')
-          .replace(/ٰ/g, 'ا'),
+    // فقط کلمه‌های الف‌دار عوض می‌شوند و plain یک بار روی کل متن می‌رود، تا اولین جست‌وجو مکث نکند.
+    text.replace(/\S*ٰ\S*/g, (word) =>
+      SHORT.test(word)
+        ? word
+        : word
+            .replace(/وٰا|وٰ(?=ة)|ىٰ(?=\p{L})/gu, 'ا')
+            .replace(/ىٰ/g, 'ى')
+            .replace(/ٰ/g, 'ا'),
+    ),
   )
 
-const index = (raw as Entry[]).map(([surah, n, kind, title, body]) => ({
+const prepare = ([surah, n, kind, title, body]: Entry) => ({
   surah, n, kind, title, body, primary: plain(title), secondary: plain(body ?? ''),
   // همان متن با املای امروز، فقط برای متن عربی
-  today: kind === 'verse' ? title.split(' ').map(modern).join('') : '',
-}))
+  today: kind === 'verse' ? modern(title) : '',
+})
+
+// تکه‌تکه آماده می‌شود تا کاربر وسط نوشتن معطل نماند؛ import این پرونده بعد از آماده شدن همه‌اش تمام می‌شود.
+const entries = raw as Entry[]
+const index: ReturnType<typeof prepare>[] = []
+while (index.length < entries.length) {
+  index.push(...entries.slice(index.length, index.length + 300).map(prepare))
+  await new Promise((next) => setTimeout(next))
+}
 
 // فقط جست‌وجوی متن این فایل را بارگیری می‌کند. عبارت دقیق جلوتر از واژه‌های پراکنده می‌آید.
 export function findContent(query: string) {

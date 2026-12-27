@@ -1,10 +1,18 @@
 /** نام کتاب در ابتدای هر خط توضیح: «نمونه: …» */
 const BOOK = /^((?:نمونه|المیزان):) /
 
+/** «نمونه ۲/۲۶۰–۲۶۱ و ۲۷۷» ← «نمونه، جلد ۲، صفحه‌های ۲۶۰ تا ۲۶۱ و ۲۷۷» */
+const address = (item: string) =>
+  item.replace(
+    /^(\S+) ([۰-۹]+)\/(.+)$/,
+    (_, book: string, volume: string, pages: string) =>
+      `${book}، جلد ${volume}، ${/[–و]/.test(pages) ? 'صفحه‌های' : 'صفحهٔ'} ${pages.replace(/–/g, ' تا ')}`,
+  )
+
 function Sources({ items }: { items: string[] }) {
   return items.map((item) => (
     <small className="note-source" key={item}>
-      {item.replace(/^(نمونه|المیزان) ([۰-۹]+)\//, '$1، جلد $2، صفحهٔ ')}
+      {address(item)}
     </small>
   ))
 }

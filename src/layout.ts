@@ -1,12 +1,21 @@
-import { QURAN_FONT, type Ayah } from './quran'
+import { QURAN_FONT, type Ayah, type Part } from './quran'
 
-/** یک صفحهٔ سوایپ: یک آیهٔ کامل، یا بخشی از آیه‌ای که در یک صفحه جا نمی‌شود. */
+/** کلمهٔ i از آیهٔ n */
+export interface Token {
+  n: number
+  i: number
+}
+
+/** یک صفحه: چند آیهٔ کوتاه پشت سر هم، یک آیهٔ کامل، یا بخشی از آیه‌ای که در یک صفحه جا نمی‌شود. */
 export interface Page {
+  /** اولین و آخرین آیهٔ صفحه */
   ayah: number
+  to: number
   part: number
   parts: number
-  /** شمارهٔ کلمه‌ها در آیه، خط به خط */
-  lines: number[][]
+  /** کلمه‌ها، خط به خط */
+  lines: Token[][]
+  /** اولین کلمهٔ صفحه در آیهٔ اول و آخرین کلمه‌اش در آیهٔ آخر */
   first: number
   last: number
 }
@@ -30,11 +39,35 @@ export function metricsFor(width: number, height: number): Metrics {
 
 /** بیشترین تعداد خط در هر صفحه؛ بقیهٔ آیه با «…» به صفحهٔ بعد می‌رود. */
 const MAX_LINES = 5
+/** آیه‌های کوتاه تا این تعداد خط کنار هم در یک صفحه می‌آیند. */
+const GROUP_LINES = 3
+/** اگر بخش‌های سوره بار نشده باشند، آیه‌ها ده‌تا ده‌تا چیده می‌شوند. */
+const BLOCK = 10
 
 // نشانه‌های وقفی که ایستادن روی آن‌ها جایز است: صلی، قلی، م، ج
 const WAQF = /[\u06D6\u06D7\u06D8\u06DA]/
 
-export function paginate(ayahs: Ayah[], m: Metrics): Page[] {
+/** شکستن کلمه‌های from تا to (خود to نه) در خط‌هایی به عرض limit */
+function breakLines(from: number, to: number, limit: number, width: (i: number) => number) {
+  const lines: number[][] = []
+  let room = -1
+  for (let i = from; i < to; i++) {
+    const w = width(i)
+    if (!lines.length || w > room) {
+      lines.push([])
+      room = limit
+    }
+    lines[lines.length - 1].push(i)
+    room -= w
+  }
+  return lines
+}
+
+/**
+ * صفحه‌های هر بخش سوره فقط وقتی لازم شود حساب می‌شود، نه همهٔ سوره با هم؛
+ * وگرنه باز شدن سورهٔ بلندی مثل بقره روی گوشی مکث می‌کند.
+ */
+export function paginate(ayahs: Ayah[], parts: Part[] | undefined, m: Metrics) {
   const ctx = document.createElement('canvas').getContext('2d')!
   ctx.font = `${m.fontSize}px "${QURAN_FONT}"`
   ctx.direction = 'rtl'
@@ -44,6 +77,12 @@ export function paginate(ayahs: Ayah[], m: Metrics): Page[] {
     if (w === undefined) cache.set(text, (w = ctx.measureText(text).width + m.gap))
     return w
   }
+  /** عرض کلمه‌های آیه؛ نشان پایان آیه از کلمهٔ آخر جدا نمی‌شود. */
+  const widthsOf = (ayah: Ayah) => {
+    const widths = ayah.words.map((w) => measure(w[0]))
+    widths[widths.length - 1] += measure(ayah.end)
+    return widths
+  }
 
   const maxWidth = Math.min(m.width - 32, 760)
   // بالای آیه همیشه جای ترجمهٔ کلمه می‌ماند؛ پایین هم همان اندازه تا آیه وسط بماند.
@@ -51,43 +90,29 @@ export function paginate(ayahs: Ayah[], m: Metrics): Page[] {
   const maxLines = Math.max(1, Math.min(MAX_LINES, Math.floor((m.height - 2 * reserve) / m.lineHeight)))
   const moreWidth = m.fontSize // جای «…» آخر صفحه‌ای که آیه‌اش ادامه دارد و اول صفحهٔ بعدش
 
-  return ayahs.flatMap((ayah) => {
-    const count = ayah.words.length
-    const widths = ayah.words.map((w) => measure(w[0]))
-    // نشان پایان آیه از کلمهٔ آخر جدا نمی‌شود.
-    widths[count - 1] += measure(ayah.end)
-
-    const breakLines = (from: number, to: number, limit: number) => {
-      const lines: number[][] = []
-      let room = -1
-      for (let i = from; i < to; i++) {
-        const w = widths[i] + (i === to - 1 && to < count ? moreWidth : 0) + (i === from && from > 0 ? moreWidth : 0)
-        if (!lines.length || w > room) {
-          lines.push([])
-          room = limit
-        }
-        lines[lines.length - 1].push(i)
-        room -= w
-      }
-      return lines
+  // کم‌عرض‌ترین حالتی که تعداد خط را زیاد نکند، تا خط‌ها هم‌اندازه شوند.
+  const balanced = (from: number, to: number, width: (i: number) => number) => {
+    const target = breakLines(from, to, maxWidth, width).length
+    let lo = 0
+    let hi = maxWidth
+    while (hi - lo > 4) {
+      const mid = (lo + hi) / 2
+      if (breakLines(from, to, mid, width).length <= target) hi = mid
+      else lo = mid
     }
+    return breakLines(from, to, hi, width)
+  }
 
-    // کم‌عرض‌ترین حالتی که تعداد خط را زیاد نکند، تا خط‌ها هم‌اندازه شوند.
-    const balanced = (from: number, to: number) => {
-      const target = breakLines(from, to, maxWidth).length
-      let lo = 0
-      let hi = maxWidth
-      while (hi - lo > 4) {
-        const mid = (lo + hi) / 2
-        if (breakLines(from, to, mid).length <= target) hi = mid
-        else lo = mid
-      }
-      return breakLines(from, to, hi)
-    }
+  /** صفحه‌های یک آیه به‌تنهایی */
+  const split = (ayah: Ayah, widths: number[]): Page[] => {
+    const count = widths.length
+    const widthIn = (from: number, to: number) => (i: number) =>
+      widths[i] + (i === to - 1 && to < count ? moreWidth : 0) + (i === from && from > 0 ? moreWidth : 0)
+    const linesOf = (from: number, to: number) => breakLines(from, to, maxWidth, widthIn(from, to))
 
     const ranges: [number, number][] = []
     for (let from = 0; from < count; ) {
-      const lines = breakLines(from, count, maxWidth)
+      const lines = linesOf(from, count)
       if (lines.length <= maxLines) {
         ranges.push([from, count])
         break
@@ -99,7 +124,7 @@ export function paginate(ayahs: Ayah[], m: Metrics): Page[] {
       for (let end = from + 1; end <= limit; end++) {
         if (ayah.words[end]?.[2]) continue // ترکیب بین دو صفحه نصف نمی‌شود
         // «…» هم باید در خط آخر جا شود.
-        if (end > from + 1 && breakLines(from, end, maxWidth).length > maxLines) break
+        if (end > from + 1 && linesOf(from, end).length > maxLines) break
         // عبارتی که توضیح دارد هم تا بشود در یک صفحه می‌ماند.
         const cutsNote = ayah.notes?.some((n) => end > n.from && end <= n.to)
         const score = Math.abs(end - from - ideal) + (WAQF.test(ayah.words[end - 1][0]) ? 0 : 7) + (cutsNote ? 7 : 0)
@@ -111,11 +136,98 @@ export function paginate(ayahs: Ayah[], m: Metrics): Page[] {
 
     return ranges.map(([from, to], part) => ({
       ayah: ayah.n,
+      to: ayah.n,
       part,
       parts: ranges.length,
-      lines: balanced(from, to),
+      lines: balanced(from, to, widthIn(from, to)).map((line) => line.map((i) => ({ n: ayah.n, i }))),
       first: from,
       last: to - 1,
     }))
-  })
+  }
+
+  /**
+   * صفحه‌های آیه‌های from تا to: آیه‌های کوتاه کنار هم، با کمترین تعداد صفحه؛
+   * و میان چیدمان‌های هم‌تعداد، آن که صفحه‌هایش هم‌اندازه‌ترند، تا آیهٔ دوکلمه‌ای تنها نماند.
+   */
+  const layBlock = (from: number, to: number): Page[] => {
+    const list = ayahs.slice(from - 1, to)
+    const widths = list.map(widthsOf)
+    const alone = list.map((ayah, k) => split(ayah, widths[k]))
+    /** cost[k]: هزینهٔ چیدن آیهٔ k تا آخر؛ next[k]: اولین آیهٔ صفحهٔ بعد */
+    const cost: number[] = Array(list.length + 1).fill(0)
+    const next: number[] = []
+    for (let k = list.length - 1; k >= 0; k--) {
+      cost[k] = Infinity
+      const row: number[] = []
+      let sum = 0
+      for (let j = k; j < list.length; j++) {
+        if (j > k && (alone[k].length > 1 || alone[j].length > 1)) break
+        for (const w of widths[j]) {
+          row.push(w)
+          sum += w / maxWidth
+        }
+        if (j > k && breakLines(0, row.length, maxWidth, (i) => row[i]).length > Math.min(GROUP_LINES, maxLines)) break
+        const c = 1000 + sum * sum + cost[j + 1]
+        if (c < cost[k]) [cost[k], next[k]] = [c, j + 1]
+      }
+    }
+
+    const pages: Page[] = []
+    for (let k = 0; k < list.length; k = next[k]) {
+      const end = next[k]
+      if (end === k + 1) {
+        pages.push(...alone[k])
+        continue
+      }
+      const group = list.slice(k, end)
+      const tokens = group.flatMap((ayah) => ayah.words.map((_, i) => ({ n: ayah.n, i })))
+      const row = widths.slice(k, end).flat()
+      pages.push({
+        ayah: group[0].n,
+        to: group[group.length - 1].n,
+        part: 0,
+        parts: 1,
+        lines: balanced(0, row.length, (i) => row[i]).map((line) => line.map((i) => tokens[i])),
+        first: 0,
+        last: tokens[tokens.length - 1].i,
+      })
+    }
+    return pages
+  }
+
+  // دو بخش سوره در یک صفحه نمی‌آیند؛ عنوان بالای صفحه و «جای آیه در سوره» همیشه مال همهٔ صفحه است.
+  const blocks: { from: number; to: number }[] =
+    parts ??
+    Array.from({ length: Math.ceil(ayahs.length / BLOCK) }, (_, b) => ({
+      from: b * BLOCK + 1,
+      to: Math.min(ayahs.length, (b + 1) * BLOCK),
+    }))
+  const blockOf = (ayah: number) => blocks.findIndex((b) => ayah >= b.from && ayah <= b.to)
+  const ready: Page[][] = []
+  /** صفحه‌های بخش b، یا undefined اگر سوره چنین بخشی ندارد */
+  const pagesOf = (b: number): Page[] | undefined =>
+    blocks[b] && (ready[b] ??= layBlock(blocks[b].from, blocks[b].to))
+
+  return {
+    /** صفحه‌ای که این کلمهٔ آیه در آن است */
+    at: (ayah: number, word: number) =>
+      pagesOf(blockOf(ayah))!.find(
+        (p) => ayah >= p.ayah && ayah <= p.to && (p.parts === 1 || (word >= p.first && word <= p.last)),
+      )!,
+    /** صفحه‌ای که delta صفحه بعد (یا قبل) از page است؛ undefined یعنی سوره تمام شده */
+    near(page: Page, delta: number): Page | undefined {
+      let b = blockOf(page.ayah)
+      let list = pagesOf(b)
+      let i = list!.indexOf(page) + delta
+      while (list && i < 0) {
+        list = pagesOf(--b)
+        i += list?.length ?? 0
+      }
+      while (list && i >= list.length) {
+        i -= list.length
+        list = pagesOf(++b)
+      }
+      return list?.[i]
+    },
+  }
 }

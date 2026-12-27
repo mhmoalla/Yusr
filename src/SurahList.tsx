@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Arch } from './Arch'
+import { HomeMenu } from './HomeMenu'
 import { InstallOffer } from './InstallOffer'
-import { lastRead } from './lastRead'
-import { fa, hasAbout, loadAbout, loadQuranFont, loadSurah, surahs } from './quran'
+import { fa, hasAbout, loadAbout, loadQuranFont, loadSurah } from './quran'
+import { Resume } from './Resume'
 import { plain, searchSurahs } from './search'
 import { SearchResults } from './SearchResults'
 import { ThemeMenu } from './ThemeMenu'
@@ -16,6 +17,7 @@ export function SurahList(props: {
   onOpen: (surah: number, ayah?: number) => void
   onAbout: (surah: number, question?: number) => void
   onGuide: () => void
+  onChanges: () => void
 }) {
   const { onOpen, onAbout } = props
   const [query, setQuery] = useState(lastQuery)
@@ -24,7 +26,6 @@ export function SurahList(props: {
   const [stuck, setStuck] = useState(false)
   const { found, ayah, label, error, direct } = searchSurahs(query)
   const content = !error && !ayah && !/\d/.test(plain(query)) && plain(query).length >= 2 && !/^سوره/.test(query)
-  const [last] = useState(lastRead)
 
   const leave = () => {
     lastScroll = scrollY
@@ -53,13 +54,7 @@ export function SurahList(props: {
     <main className="home">
       <Arch />
       <header className="home-head">
-        <button type="button" className="theme-button guide-button" title="راهنما" aria-label="راهنما"
-          onClick={() => { leave(); props.onGuide() }}>
-          <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="9" />
-            <path d="M9.3 9a2.75 2.75 0 1 1 4.1 2.4Q12 12.2 12 13.6M12 17v.1" />
-          </svg>
-        </button>
+        <HomeMenu onGuide={() => { leave(); props.onGuide() }} onChanges={() => { leave(); props.onChanges() }} />
         {/* قلم قرآن «ی» فارسی ندارد؛ «ي» در اول کلمه همان شکل را دارد. */}
         <h1 lang="ar">قرآن يُسر</h1>
         <ThemeMenu />
@@ -110,30 +105,7 @@ export function SurahList(props: {
         </form>
       </div>
 
-      {last && !query && (
-        <button
-          type="button"
-          className="resume"
-          onPointerDown={() => loadSurah(last.surah).catch(() => {})}
-          onClick={() => open(last.surah, last.ayah)}
-        >
-          <svg className="resume-mark" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M7 4.5h10v15l-5-4-5 4z" />
-          </svg>
-          <span className="resume-label">ادامهٔ خواندن</span>
-          <span className="resume-where">
-            <span className="resume-name" lang="ar">
-              {surahs[last.surah - 1].name}
-            </span>
-            <span className="resume-ayah">آیهٔ {fa(last.ayah)}</span>
-          </span>
-          {/* پیکان رو به جلوِ خواندن: در راست‌به‌چپ، چپ */}
-          <svg className="resume-go" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="m14 6.5-5.5 5.5 5.5 5.5" />
-          </svg>
-        </button>
-      )}
-
+      {!query && <Resume onOpen={open} />}
       {!query && <InstallOffer />}
 
       <p className="no-surah" role="status">
@@ -183,10 +155,10 @@ export function SurahList(props: {
       </ol>
       {content && <SearchResults key={query} query={query} hasSurah={!!found.length} onOpen={open}
         onAbout={(s, q) => { leave(); onAbout(s, q) }} />}
-      {/* معنی‌ها عین متن ترجمه نیستند، پس «برداشت از» نوشته می‌شود، نه نام مترجم به‌تنهایی. */}
+      {/* معنی عبارت‌ها و بعضی آیه‌ها عین متن ترجمه نیست، پس «بر پایهٔ» نوشته می‌شود، نه نام مترجم به‌تنهایی. */}
       {!query && (
         <footer className="home-foot">
-          <p>معنی عبارت‌ها: برداشت از ترجمهٔ آیت‌الله مکارم شیرازی</p>
+          <p>معنی‌ها: بر پایهٔ ترجمهٔ آیت‌الله مکارم شیرازی</p>
           <p>توضیح‌ها و شأن نزول: المیزان و تفسیر نمونه</p>
         </footer>
       )}

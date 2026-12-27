@@ -1,12 +1,11 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { FocusEvent, PointerEvent, ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { enterOnFirstTouch } from './fullscreen'
 import { GoTo } from './GoTo'
 import { rememberPlace } from './lastRead'
-import { metricsFor, paginate, type Metrics, type Page } from './layout'
+import { metricsFor, paginate, type Metrics, type Page, type Token } from './layout'
 import { NoteText } from './NoteText'
-import { fa, loadSurah, rangeLabel, surahs, type Ayah, type Note, type Part, type Surah } from './quran'
+import { fa, loadSurah, mushafPageLabel, rangeLabel, surahs, type Ayah, type Note, type Part, type RelatedVerse, type Surah } from './quran'
 import { useSound } from './sound'
 import { syncBrowserBar } from './themes'
 
@@ -21,22 +20,27 @@ const SHOW_AT = 22 // از این مقدار کشیدن، ترجمه (پایین
 const HIDE_AT = 12
 const FULL_AT = 150 // از این مقدار بالا کشیدن، توضیح کل صفحه را می‌گیرد
 const DROP_AT = 60 // در حالت تمام‌صفحه، از این مقدار پایین کشیدن آیه برمی‌گردد
+const SIDE = 1 / 3 // لمس این سهم از چپ و راست صفحه ورق می‌زند؛ لمس وسط کاری نمی‌کند تا هر تماسی آیه را عوض نکند
 
 type Gesture = {
   id: number
   x: number
   y: number
-  /** whole: پایین کشیدنِ جای خالی یا شمارهٔ آیه؛ معنی همهٔ آیهٔ روی صفحه می‌آید */
+  /** whole: پایین کشیدنِ جای خالی یا شمارهٔ آیه؛ معنی کامل آیه‌های صفحه یا همان آیه می‌آید */
   mode: 'wait' | 'swipe' | 'pull' | 'whole' | 'lift' | 'grow' | 'none'
   /** از این مقدار بالا کشیدن، توضیح تمام‌صفحه می‌شود */
   fullAt: number
   startOffset: number
   /** کلمهٔ زیر انگشت و کلمه‌های هم‌ترکیبش؛ همه با هم پایین می‌آیند */
   words: HTMLElement[]
+  /** آیه‌ای که کلمه یا شمارهٔ زیر انگشت مال آن است */
+  ayah?: Ayah
   /** توضیحی که کلمهٔ زیر انگشت جزو آن است؛ با کشیدن به بالا می‌آید */
   note?: Note
   /** انگشت روی هیچ کلمه‌ای نیست (شمارهٔ آیه یا جای خالی)؛ بالا کشیدنش جای آیه در سوره را می‌آورد */
   blank: boolean
+  /** انگشت بیرون کادر آیه‌هاست؛ لمسش در چپ یا راست صفحه ورق می‌زند. کنار کلمه‌ها نه، تا لمسِ کمی خطا صفحه را ورق نزند. */
+  outside: boolean
   trail: { x: number; t: number }[]
 }
 
@@ -112,28 +116,24 @@ function Pager(props: {
 }) {
   const { surah, ayahs, parts, size, startAyah } = props
   const metrics = useMemo(() => metricsFor(size.w, size.h), [size])
-  const pages = useMemo(() => paginate(ayahs, metrics), [ayahs, metrics])
+  const pages = useMemo(() => paginate(ayahs, parts, metrics), [ayahs, parts, metrics])
 
   // جای کاربر با «آیه و کلمه» نگه داشته می‌شود تا با چرخش گوشی گم نشود.
   const [pos, setPos] = useState(() => ({
     ayah: Math.min(ayahs.length, Math.max(1, startAyah)),
     word: 0,
   }))
-  const index = useMemo(
-    () => pages.findIndex((p) => p.ayah === pos.ayah && pos.word >= p.first && pos.word <= p.last),
-    [pages, pos],
-  )
-  const page = pages[index]
-  /** بخشی از سوره که این آیه در آن است؛ ‎-1 اگر سوره بخش‌بندی نشده باشد */
+  const page = pages.at(pos.ayah, pos.word)
+  /** بخشی از سوره که آیه‌های این صفحه در آن‌اند؛ ‎-1 اگر سوره بخش‌بندی نشده باشد */
   const partIndex = parts?.findIndex((p) => page.ayah >= p.from && page.ayah <= p.to) ?? -1
   const part = parts?.[partIndex]
-  const sound = useSound(surah, page.ayah)
+  const sound = useSound(surah, page.ayah, page.to)
   const playing = sound.state === 'loading' || sound.state === 'on'
 
   const track = useRef<HTMLDivElement>(null)
   const gesture = useRef<Gesture | null>(null)
-  /** whole یعنی معنی همهٔ آیهٔ روی صفحه است، نه یک عبارت */
-  const [gloss, setGloss] = useState({ text: '', on: false, whole: false })
+  /** whole یعنی معنی کامل آیه است، نه یک عبارت؛ from و to می‌گوید کدام آیه‌ها */
+  const [gloss, setGloss] = useState({ text: '', on: false, whole: false, from: 0, to: 0 })
   /**
    * آنچه زیر آیه می‌آید: توضیح یک عبارت، یا اگر part صفر یا بیشتر باشد، جای آیه در سوره.
    * full یعنی کل صفحه را گرفته است.
@@ -146,9 +146,10 @@ function Pager(props: {
   const held = useRef<HTMLElement[]>([])
   const [hints, setHints] = useState(() => ({
     pull: !learned('learned-pull'),
+    lift: !learned('learned-lift'),
     whole: !learned('learned-whole'),
     part: !learned('learned-part'),
-    swipe: !learned('learned-swipe'),
+    sides: !learned('learned-sides'),
   }))
 
   useEffect(() => {
@@ -163,18 +164,16 @@ function Pager(props: {
   }
 
   const settle = (delta: number, speed = 0) => {
-    const next = pages[index + delta]
+    const next = pages.near(page, delta)
     let from = readOffset()
     if (delta && next) {
       closeNote()
       flushSync(() => {
         setPos({ ayah: next.ayah, word: next.first })
         setGloss((g) => ({ ...g, on: false }))
-        if (hints.swipe) setHints((h) => ({ ...h, swipe: false }))
       })
-      learn('learned-swipe')
       // فقط با ورق زدن ثبت می‌شود؛ سر زدن به یک سوره جای خواندن را عوض نمی‌کند.
-      rememberPlace({ surah, ayah: next.ayah })
+      rememberPlace({ surah, ayah: pos.ayah }, { surah, ayah: next.ayah })
       // صفحه‌ها یک خانه جابه‌جا شدند؛ ریل همان‌قدر برعکس می‌رود تا پرشی دیده نشود.
       from += delta * NEXT_SIDE * size.w
       moveTrack(from)
@@ -194,13 +193,18 @@ function Pager(props: {
   }
 
   const wordAt = (target: Element) => target.closest<HTMLElement>('[data-word]')
+  /** آیهٔ این کلمه یا این نشان پایان آیه */
+  const ayahAt = (target: Element): Ayah | undefined =>
+    ayahs[Number(target.closest<HTMLElement>('[data-ayah]')?.dataset.ayah) - 1]
+  /** معنی عبارتی که این کلمه جزو آن است */
+  const meaningAt = (el: HTMLElement) => ayahAt(el)!.words[Number(el.dataset.word)][1]
   const wordsBetween = (el: HTMLElement, from: number, to: number) =>
-    [...el.closest('.ayah')!.querySelectorAll<HTMLElement>('[data-word]')].filter((w) => {
+    [...el.closest('.ayah')!.querySelectorAll<HTMLElement>(`[data-word][data-ayah="${el.dataset.ayah}"]`)].filter((w) => {
       const i = Number(w.dataset.word)
       return i >= from && i <= to
     })
   const phraseAt = (el: HTMLElement) => {
-    const { words } = ayahs[page.ayah - 1]
+    const { words } = ayahAt(el)!
     let from = Number(el.dataset.word)
     let to = from
     while (words[from][2]) from--
@@ -209,10 +213,21 @@ function Pager(props: {
   }
   const noteAt = (el: HTMLElement) => {
     const i = Number(el.dataset.word)
-    return ayahs[page.ayah - 1].notes?.find((n) => i >= n.from && i <= n.to)
+    return ayahAt(el)!.notes?.find((n) => i >= n.from && i <= n.to)
   }
-  // ترجمه حتی در آیهٔ چندصفحه‌ای، یک جمله‌بندی مستقل از شکست سطرهای عربی دارد.
-  const wholeText = () => ayahs[page.ayah - 1].meaning ?? 'معنی آیه بار نشد. دوباره سوره را باز کن.'
+  /**
+   * معنی روان همان آیه، یا همهٔ آیه‌های صفحه که شمارهٔ هر کدام بعدش می‌آید.
+   * ترجمه حتی در آیهٔ چندصفحه‌ای، یک جمله‌بندی مستقل از شکست سطرهای عربی دارد.
+   */
+  const wholeMeaning = (only?: Ayah) => {
+    const list = only ? [only] : ayahs.slice(page.ayah - 1, page.to)
+    const text = list.every((a) => a.meaning)
+      ? list.map((a) => (list.length > 1 ? `${a.meaning} (${fa(a.n)})` : a.meaning)).join(' ')
+      : 'معنی آیه بار نشد. دوباره سوره را باز کن.'
+    return { text, on: true, whole: true, from: list[0].n, to: list[list.length - 1].n }
+  }
+  const showWord = (el: HTMLElement) =>
+    setGloss((g) => ({ ...g, text: meaningAt(el), on: true, whole: false }))
 
   const holdWords = (words: HTMLElement[]) => {
     for (const el of words) el.classList.add('pulled')
@@ -241,11 +256,11 @@ function Pager(props: {
     closeNote()
     setGloss((g) => (g.on ? { ...g, on: false } : g))
   }
-  const openNote = (n: Note) =>
+  const openNote = (n: Note, ayah: Ayah) =>
     setNote({
       item: n,
       preview: false,
-      phrase: ayahs[page.ayah - 1].words
+      phrase: ayah.words
         .slice(n.from, n.to + 1)
         .map((w) => w[0])
         .join(' '),
@@ -257,15 +272,18 @@ function Pager(props: {
     setNote({ item: undefined, preview: false, phrase: '', part: partIndex, on: true, full: false })
     learn('learned-part')
   }
-  const setFull = (full: boolean) => setNote((n) => (n.full === full ? n : { ...n, full, preview: false }))
+  // هنگام بستن، آیهٔ مرتبط تا آخر پایین رفتنِ صفحه سر جایش می‌ماند تا متن وسط حرکت عوض نشود.
+  const setFull = (full: boolean) => setNote((n) => (n.full === full ? n : { ...n, full, preview: !full && n.preview }))
   const togglePreview = () => setNote((n) => ({ ...n, preview: !n.preview }))
+  const openRelated = () => setNote((n) => ({ ...n, full: true, preview: true }))
   // با چرخش گوشی کلمه‌ها جابه‌جا می‌شوند.
   useEffect(closeShown, [size])
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (gesture.current || !e.isPrimary || e.button !== 0) return
     e.currentTarget.setPointerCapture(e.pointerId)
-    const el = wordAt(e.target as Element)
+    const target = e.target as Element
+    const el = wordAt(target)
     const startOffset = readOffset()
     moveTrack(startOffset)
     gesture.current = {
@@ -277,8 +295,10 @@ function Pager(props: {
       // کلمهٔ نزدیک لبهٔ بالا جای زیادی برای بالا رفتن ندارد.
       fullAt: Math.min(FULL_AT, size.h * 0.28, e.clientY * 0.7),
       words: el ? phraseAt(el) : [],
+      ayah: ayahAt(target),
       note: el ? noteAt(el) : undefined,
       blank: !el,
+      outside: !target.closest('.ayah'),
       trail: [{ x: e.clientX, t: e.timeStamp }],
     }
   }
@@ -306,10 +326,13 @@ function Pager(props: {
         moveTrack(0, 200)
         holdWords(g.words)
       } else if (dy > 0) {
-        // انگشت روی هیچ کلمه‌ای نیست: همهٔ کلمه‌های صفحه با هم پایین می‌آیند.
+        // انگشت روی هیچ کلمه‌ای نیست: همهٔ کلمه‌های صفحه، یا آیه‌ای که شماره‌اش زیر انگشت است، با هم پایین می‌آیند.
         g.mode = 'whole'
         moveTrack(0, 200)
-        g.words = [...track.current!.querySelectorAll<HTMLElement>('.panel:not([inert]) [data-word]')]
+        const { ayah } = g
+        g.words = [...track.current!.querySelectorAll<HTMLElement>('.panel:not([inert]) [data-word]')].filter(
+          (w) => !ayah || ayahAt(w) === ayah,
+        )
         holdWords(g.words)
       } else if (dy < 0 && g.note) {
         g.mode = 'lift'
@@ -330,7 +353,7 @@ function Pager(props: {
       g.trail.push({ x: e.clientX, t: e.timeStamp })
       while (g.trail.length > 2 && e.timeStamp - g.trail[0].t > 90) g.trail.shift()
       const toward = dx * NEXT_SIDE < 0 ? 1 : -1
-      moveTrack(g.startOffset + (pages[index + toward] ? dx : dx * 0.25))
+      moveTrack(g.startOffset + (pages.near(page, toward) ? dx : dx * 0.25))
     } else if (g.mode === 'pull' || g.mode === 'whole' || g.mode === 'lift') {
       // کلمه با کمی مقاومت دنبال انگشت می‌آید و از خط خودش زیاد دور نمی‌شود.
       const way = g.mode === 'lift' ? -1 : 1
@@ -340,14 +363,13 @@ function Pager(props: {
       for (const el of g.words) el.style.transform = `translate3d(0, ${y}px, 0)`
       if (g.mode === 'lift') {
         if (pull >= SHOW_AT) {
-          if (!note.on) g.note ? openNote(g.note) : openPart()
+          if (!note.on) g.note ? openNote(g.note, g.ayah!) : openPart()
           if (pull >= g.fullAt) setFull(true)
           else if (pull < g.fullAt - 40) setFull(false)
         } else if (pull < HIDE_AT && note.on) setNote((n) => ({ ...n, on: false }))
       } else if (pull >= SHOW_AT) {
         const whole = g.mode === 'whole'
-        const text = whole ? wholeText() : ayahs[page.ayah - 1].words[Number(g.words[0].dataset.word)][1]
-        if (!gloss.on || gloss.text !== text || gloss.whole !== whole) setGloss({ text, on: true, whole })
+        if (!gloss.on) whole ? setGloss(wholeMeaning(g.ayah)) : showWord(g.words[0])
         learn(whole ? 'learned-whole' : 'learned-pull')
       } else if (pull < HIDE_AT && gloss.on) setGloss((s) => ({ ...s, on: false }))
     } else if (g.mode === 'grow') setFull(-dy >= DROP_AT)
@@ -361,8 +383,6 @@ function Pager(props: {
     const tap = g.mode === 'wait' && e.type === 'pointerup' && g.words.length > 0
     /** معنی همهٔ آیه آمده و انگشت برداشته شده است */
     const stays = g.mode === 'whole' && gloss.on
-    // عوض شدن اندازهٔ صفحه هر چه را روی صفحه مانده می‌بندد؛ پس بعد از این‌ها، لمس بعدی.
-    if (e.type === 'pointerup' && g.mode !== 'lift' && g.mode !== 'grow' && !tap && !stays) enterOnFirstTouch()
 
     if (g.mode === 'pull' || g.mode === 'whole') {
       releaseWords(g.words)
@@ -377,6 +397,10 @@ function Pager(props: {
       // دست جلوی پایین صفحه را می‌گیرد؛ پس توضیح می‌ماند تا انگشت دوباره به صفحه بخورد.
       rest(g.words)
       if (!g.note && hints.part) setHints((h) => ({ ...h, part: false }))
+      if (g.note && hints.lift) {
+        learn('learned-lift')
+        setHints((h) => ({ ...h, lift: false }))
+      }
       return
     }
     if (g.mode === 'swipe' && e.type === 'pointerup') {
@@ -392,10 +416,20 @@ function Pager(props: {
     if (g.mode === 'wait') {
       // لمس دوبارهٔ همان عبارت، یا لمس هر جای دیگر، معنی را می‌بندد.
       const again = gloss.on && !gloss.whole && held.current[0] === g.words[0]
+      const clear = !gloss.on && !note.on
       closeShown()
+      if (clear && g.outside && e.type === 'pointerup') {
+        // لمس سمتی که صفحهٔ بعد آن‌جاست به بعدی می‌رود و سمت دیگر به قبلی. اگر چیزی باز بود، لمس اول فقط آن را می‌بندد.
+        const side = g.x < size.w * SIDE ? -1 : g.x > size.w * (1 - SIDE) ? 1 : 0
+        if (side) {
+          learn('learned-sides')
+          if (hints.sides) setHints((h) => ({ ...h, sides: false }))
+          return settle(side * NEXT_SIDE)
+        }
+      }
       if (tap && !again) {
         // لمس کلمه: معنی‌اش می‌آید و تا لمس بعدی می‌ماند.
-        setGloss({ text: ayahs[page.ayah - 1].words[Number(g.words[0].dataset.word)][1], on: true, whole: false })
+        showWord(g.words[0])
         holdWords(g.words)
         rest(g.words)
         learn('learned-pull')
@@ -412,23 +446,22 @@ function Pager(props: {
       if (gesture.current) return
       if (note.on && (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'Escape')) {
         e.preventDefault()
-        if (note.preview && e.key !== 'ArrowUp') togglePreview()
-        else setFull(e.key === 'ArrowUp')
+        setFull(e.key === 'ArrowUp')
       } else if (note.full) return
       else if (e.key === 'ArrowRight') settleRef.current(NEXT_SIDE)
       else if (e.key === 'ArrowLeft') settleRef.current(-NEXT_SIDE)
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [note.on, note.full, note.preview])
+  }, [note.on, note.full])
 
   // با صفحه‌کلید: رفتن روی هر کلمه با Tab ترجمه‌اش و اگر داشت توضیحش را نشان می‌دهد.
   const onFocus = (e: FocusEvent<HTMLDivElement>) => {
     const el = e.target as HTMLElement
     if (el.dataset.word === undefined || !el.matches(':focus-visible')) return
-    setGloss({ text: ayahs[page.ayah - 1].words[Number(el.dataset.word)][1], on: true, whole: false })
+    showWord(el)
     const found = noteAt(el)
-    if (found) openNote(found)
+    if (found) openNote(found, ayahAt(el)!)
   }
   const onBlur = () => {
     if (gesture.current || note.full) return
@@ -437,11 +470,15 @@ function Pager(props: {
   }
 
   const textTop = (size.h - page.lines.length * metrics.lineHeight) / 2
-  // حرکت‌ها یکی‌یکی گفته می‌شوند: اول معنی کلمه، بعد معنی همهٔ آیه، بعد جای آیه در سوره.
-  const wholeHint = hints.whole && !hints.pull
-  const partHint = hints.part && !hints.pull && !hints.whole && !!part
+  // حرکت‌ها یکی‌یکی گفته می‌شوند: معنی کلمه، نقطهٔ زیر عبارت (اگر روی صفحه هست)، معنی همهٔ آیه، جای آیه در سوره.
+  const hasNote = ayahs
+    .slice(page.ayah - 1, page.to)
+    .some((a) => a.notes?.some((n) => page.parts === 1 || (n.to >= page.first && n.from <= page.last)))
+  const liftHint = hints.lift && !hints.pull && hasNote
+  const wholeHint = hints.whole && !hints.pull && !liftHint
+  const partHint = hints.part && !hints.pull && !liftHint && !hints.whole && !!part
   // در هر آیه‌ای می‌آیند، نه فقط آیهٔ اول: خیلی‌ها با «ادامهٔ خواندن» یا جستجو وسط سوره باز می‌کنند.
-  const showHints = !gloss.on && !note.on && (hints.pull || wholeHint || partHint || hints.swipe)
+  const showHints = !gloss.on && !note.on && (hints.pull || liftHint || wholeHint || partHint || hints.sides)
   const surahName = surahs[surah - 1].name
   /** بخشی که الان زیر آیه یا در تمام‌صفحه نشان داده می‌شود */
   const shown = parts?.[note.part]
@@ -452,6 +489,9 @@ function Pager(props: {
   const noteBox = useRef<HTMLDivElement>(null)
   const fullBox = useRef<HTMLDivElement>(null)
   const hintsBox = useRef<HTMLDivElement>(null)
+  const pageBox = useRef<HTMLParagraphElement>(null)
+  /** راهنماها تا جای شمارهٔ صفحه پایین آمده‌اند */
+  const [hintsLow, setHintsLow] = useState(false)
   useLayoutEffect(() => {
     // اول زیر دکمه‌های بالا؛ اگر با قلم خوانا جا نشد، از کنار دکمه‌ها تا لبهٔ صفحه و با قلم کمی ریزتر،
     // تا معنی بلند در گوشی کوچک روی خط اول آیه نیفتد.
@@ -468,7 +508,8 @@ function Pager(props: {
   // زیر آیهٔ پنج‌خطی جا کم است.
   useLayoutEffect(() => {
     fitFont(hintsBox.current!, textTop, 13)
-  }, [hints, partHint, size, textTop])
+    setHintsLow(hintsBox.current!.getBoundingClientRect().bottom > pageBox.current!.getBoundingClientRect().top)
+  }, [hints, liftHint, partHint, size, textTop])
   useLayoutEffect(() => {
     // متنی که با قلم خوانا جا نشود پایینش محو می‌شود؛ با بیشتر بالا کشیدن همه‌اش دیده می‌شود.
     const el = noteBox.current!
@@ -504,7 +545,7 @@ function Pager(props: {
       >
         <div className="track" ref={track}>
           {[-2, -1, 0, 1, 2].map((d) => {
-            const p = pages[index + d]
+            const p = pages.near(page, d)
             if (!p) return null
             return (
               <div
@@ -513,7 +554,7 @@ function Pager(props: {
                 inert={d !== 0}
                 style={{ transform: `translate3d(${d * NEXT_SIDE * size.w}px, 0, 0)` }}
               >
-                <AyahText page={p} ayah={ayahs[p.ayah - 1]} metrics={metrics} />
+                <AyahText page={p} ayahs={ayahs} metrics={metrics} />
               </div>
             )
           })}
@@ -541,15 +582,41 @@ function Pager(props: {
 
       <div className="below" style={{ height: textTop }}>
         <div ref={noteBox} className="explain" data-on={note.on} aria-live="polite">
-          {shown ? <PartText part={shown} /> : <NoteText nozul={note.item?.nozul} text={note.item?.text ?? ''} />}
+          <div className="explain-text">
+            {shown ? <PartText part={shown} /> : <NoteText nozul={note.item?.nozul} text={note.item?.text ?? ''} />}
+          </div>
+          {related && (
+            // همین‌جا هم می‌آید تا بدون تمام‌صفحه کردن معلوم باشد آیهٔ مرتبطی هست.
+            <button
+              type="button"
+              className="related-link"
+              tabIndex={-1}
+              // اگر فوکوس از کلمه برود، توضیح بسته می‌شود و لمس به دکمه نمی‌رسد.
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={openRelated}
+            >
+              <RelatedLabel verse={related} />
+            </button>
+          )}
         </div>
         <div ref={hintsBox} className={showHints ? 'hints on' : 'hints'} aria-hidden={!showHints}>
           {hints.pull && <p>کلمه را لمس کن؛ معنی‌اش بالای آیه می‌آید.</p>}
-          {wholeHint && <p>جای خالی را پایین بکش تا معنی کل آیه را ببینی.</p>}
+          {liftHint && <p>عبارت نقطه‌دار را بالا بکش تا توضیحش بیاید.</p>}
+          {wholeHint && <p>جای خالی را پایین بکش تا معنی کامل را ببینی.</p>}
           {partHint && <p>جای خالی را بالا بکش تا پیوند آیه‌ها را ببینی.</p>}
-          {hints.swipe && <p>برای آیهٔ بعد، صفحه را به {NEXT_SIDE === 1 ? 'چپ' : 'راست'} بکش.</p>}
+          {hints.sides && (
+            <p>
+              لمس سمت {NEXT_SIDE === 1 ? 'راست' : 'چپ'}: صفحهٔ بعد
+              <br />
+              لمس سمت {NEXT_SIDE === 1 ? 'چپ' : 'راست'}: صفحهٔ قبل
+            </p>
+          )}
         </div>
       </div>
+      {/* با آمدن توضیح یا سیاق، پایین صفحه مال آن است. */}
+      <p ref={pageBox} className={note.on || (showHints && hintsLow) ? 'mushaf-page off' : 'mushaf-page'} aria-hidden={note.on}>
+        {mushafPageLabel(surah, page.ayah, page.to)}
+      </p>
 
       <div className={gloss.on ? 'where off' : 'where'}>
         {sound.state === 'failed' ? (
@@ -557,7 +624,7 @@ function Pager(props: {
         ) : (
           <GoTo count={ayahs.length} hidden={gloss.on} onGo={goTo}>
             <span lang="ar">{surahName}</span>
-            <span>{fa(page.ayah)}</span>
+            <span>{page.to > page.ayah ? `${fa(page.ayah)} تا ${fa(page.to)}` : fa(page.ayah)}</span>
             <svg viewBox="0 0 12 12" aria-hidden="true">
               <path d="m3 4.5 3 3 3-3" />
             </svg>
@@ -590,9 +657,9 @@ function Pager(props: {
       </button>
 
       {gloss.on && longMeaning && (
-        <LongMeaning title={`${surahName}، آیهٔ ${fa(page.ayah)}`} text={gloss.text} onClose={closeShown} />
+        <LongMeaning title={`${surahName}، ${rangeLabel(gloss)}`} text={gloss.text} onClose={closeShown} />
       )}
-      <FullNote open={note.full} preview={note.preview} onDrop={() => note.preview ? togglePreview() : setFull(false)}>
+      <FullNote open={note.full} preview={note.preview} onClose={() => setFull(false)}>
         <div ref={fullBox} className="full-text">
           {shown ? (
             // سیاق: بخش قبل، همین بخش و بخش بعد
@@ -624,10 +691,16 @@ function Pager(props: {
               )}
               {related && (
                 <button type="button" className="related-link" onClick={togglePreview}>
-                  {note.preview ? 'بازگشت به تفسیر' : `آیهٔ مرتبط · ${surahs[related.surah - 1].name}، ${fa(related.ayah)}`}
-                  <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-                    <path d={note.preview ? 'm6 3 5 5-5 5' : 'm10 3-5 5 5 5'} fill="none" stroke="currentColor" strokeWidth="1.5" />
-                  </svg>
+                  {note.preview ? (
+                    <>
+                      بازگشت به تفسیر
+                      <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                        <path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.5" />
+                      </svg>
+                    </>
+                  ) : (
+                    <RelatedLabel verse={related} />
+                  )}
                 </button>
               )}
             </>
@@ -643,10 +716,12 @@ function LongMeaning({ title, text, onClose }: { title: string; text: string; on
   useLayoutEffect(() => {
     const el = dialog.current!
     el.showModal()
+    // خود متن فوکوس می‌گیرد، نه دکمه: دور دکمه خط نمی‌افتد و با صفحه‌کلید هم می‌شود پایین رفت.
+    el.focus()
     return () => el.close()
   }, [])
   return (
-    <dialog className="long-meaning" ref={dialog} onCancel={onClose} aria-label={title}
+    <dialog className="long-meaning" ref={dialog} tabIndex={-1} onCancel={onClose} aria-label={title}
       onKeyDown={(e) => e.stopPropagation()}>
       <button type="button" onClick={onClose}>بازگشت به آیه</button>
       <article onClick={onClose}>
@@ -667,6 +742,18 @@ function fitFont(el: HTMLElement, room: number, min: number) {
   return room
 }
 
+/** «آیهٔ مرتبط · النساء، ۶۹ ‹» */
+function RelatedLabel({ verse }: { verse: RelatedVerse }) {
+  return (
+    <>
+      آیهٔ مرتبط · {surahs[verse.surah - 1].name}، {fa(verse.ayah)}
+      <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+        <path d="m10 3-5 5 5 5" fill="none" stroke="currentColor" strokeWidth="1.5" />
+      </svg>
+    </>
+  )
+}
+
 /** یک بخش سوره: عنوان، آیه‌هایش، و این‌که چه می‌گوید و به قبلش چه ربطی دارد. */
 function PartText({ part }: { part: Part }) {
   return (
@@ -679,12 +766,15 @@ function PartText({ part }: { part: Part }) {
   )
 }
 
-/** توضیح در کل صفحه؛ با پایین کشیدن کنار می‌رود و آیه برمی‌گردد. */
-function FullNote(props: { open: boolean; preview: boolean; onDrop: () => void; children: ReactNode }) {
-  const { open, preview, onDrop, children } = props
+/**
+ * توضیح در کل صفحه؛ با پایین کشیدن کنار می‌رود و آیه برمی‌گردد.
+ * در آیهٔ مرتبط (preview) لمس جای خالیِ اطراف متن هم همین کار را می‌کند.
+ */
+function FullNote(props: { open: boolean; preview: boolean; onClose: () => void; children: ReactNode }) {
+  const { open, preview, onClose, children } = props
   const box = useRef<HTMLDivElement>(null)
   const content = useRef<HTMLDivElement>(null)
-  const drag = useRef<{ id: number; y: number; top: number } | null>(null)
+  const drag = useRef<{ id: number; x: number; y: number; top: number; blank: boolean; moved: boolean } | null>(null)
   const [hint, setHint] = useState(() => !learned('learned-drop'))
 
   const follow = (y: number | null) => {
@@ -695,28 +785,37 @@ function FullNote(props: { open: boolean; preview: boolean; onDrop: () => void; 
   const onDown = (e: PointerEvent<HTMLDivElement>) => {
     if (drag.current || !e.isPrimary || e.button !== 0) return
     // گرفتن لمس روی خود دکمه، کلیک روی آیهٔ مرتبط را به زمینه منتقل می‌کند.
-    if (!(e.target as Element).closest('button')) e.currentTarget.setPointerCapture(e.pointerId)
-    drag.current = { id: e.pointerId, y: e.clientY, top: content.current!.scrollTop }
+    const target = e.target as Element
+    if (!target.closest('button')) e.currentTarget.setPointerCapture(e.pointerId)
+    drag.current = {
+      id: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      top: content.current!.scrollTop,
+      blank: !target.closest('p, button'),
+      moved: false,
+    }
   }
   const onMove = (e: PointerEvent<HTMLDivElement>) => {
     const d = drag.current
     if (d?.id !== e.pointerId) return
     const dy = e.clientY - d.y
+    if (Math.hypot(e.clientX - d.x, dy) > SLOP) d.moved = true
     if (Math.abs(dy) > SLOP) e.currentTarget.setPointerCapture(e.pointerId)
     content.current!.scrollTop = Math.max(0, d.top - dy)
-    if (!preview && d.top === 0) follow(Math.max(0, dy))
+    if (d.top === 0) follow(Math.max(0, dy))
   }
   const onEnd = (e: PointerEvent<HTMLDivElement>) => {
     const d = drag.current
     if (d?.id !== e.pointerId) return
     drag.current = null
     follow(null)
-    if (e.type !== 'pointerup' || d.top > 0 || e.clientY - d.y < DROP_AT) return
-    if (!preview) {
-      learn('learned-drop')
-      setHint(false)
-    }
-    onDrop()
+    if (e.type !== 'pointerup') return
+    if (preview && d.blank && !d.moved) return onClose()
+    if (d.top > 0 || e.clientY - d.y < DROP_AT) return
+    learn('learned-drop')
+    setHint(false)
+    onClose()
   }
 
   return (
@@ -736,49 +835,58 @@ function FullNote(props: { open: boolean; preview: boolean; onDrop: () => void; 
   )
 }
 
-const AyahText = memo(function AyahText({ page, ayah, metrics }: { page: Page; ayah: Ayah; metrics: Metrics }) {
-  const noteOf = (i: number) => ayah.notes?.find((n) => i >= n.from && i <= n.to)
+const AyahText = memo(function AyahText({ page, ayahs, metrics }: { page: Page; ayahs: Ayah[]; metrics: Metrics }) {
+  const noteOf = ({ n, i }: Token) => ayahs[n - 1].notes?.find((note) => i >= note.from && i <= note.to)
   // عبارتی که در دو خط افتاده یک نشانه دارد، در خطی که کلمه‌های بیشتری از آن هست.
   const markedLine = (n: Note) => {
-    const count = page.lines.map((line) => line.filter((i) => noteOf(i) === n).length)
+    const count = page.lines.map((line) => line.filter((t) => noteOf(t) === n).length)
     return count.indexOf(Math.max(...count))
   }
-  const word = (i: number) => (
-    <span key={i} className="word" data-word={i} tabIndex={ayah.words[i][2] ? undefined : 0} style={{ paddingInline: metrics.gap / 2 }}>
-      {ayah.words[i][0]}
-    </span>
-  )
+  const word = ({ n, i }: Token) => {
+    const [arabic, , joined] = ayahs[n - 1].words[i]
+    return (
+      <span key={i} className="word" data-ayah={n} data-word={i} tabIndex={joined ? undefined : 0} style={{ paddingInline: metrics.gap / 2 }}>
+        {arabic}
+      </span>
+    )
+  }
+  /** کلمه‌ها یا عبارتِ توضیح‌داری که از کلمهٔ k این خط شروع می‌شود؛ ادامهٔ عبارت با کلمهٔ اولش آمده است. */
+  const phrase = (line: Token[], k: number, row: number) => {
+    const n = noteOf(line[k])
+    if (!n) return word(line[k])
+    if (k && noteOf(line[k - 1]) === n) return null
+    return (
+      <span className="noted">
+        {line.filter((t) => noteOf(t) === n).map(word)}
+        {markedLine(n) === row && (
+          <span className="dots">
+            {n.nozul && <i className="dot-nozul" />}
+            {n.text && <i className="dot-explain" />}
+          </span>
+        )}
+      </span>
+    )
+  }
   return (
     <div className="ayah" lang="ar" style={{ fontSize: metrics.fontSize, lineHeight: `${metrics.lineHeight}px` }}>
       {page.lines.map((line, row) => (
-        <div className="line" key={line[0]}>
+        <div className="line" key={row}>
           {page.part > 0 && row === 0 && (
             <span className="more" style={{ width: metrics.fontSize }} aria-label="ادامهٔ آیه">
               …
             </span>
           )}
-          {line.map((i, k) => {
-            const n = noteOf(i)
-            if (!n) return word(i)
-            if (k && noteOf(line[k - 1]) === n) return null
-            return (
-              <span className="noted" key={i}>
-                {line.filter((j) => noteOf(j) === n).map(word)}
-                {markedLine(n) === row && (
-                  <span className="dots">
-                    {n.nozul && <i className="dot-nozul" />}
-                    {n.text && <i className="dot-explain" />}
-                  </span>
-                )}
-              </span>
-            )
-          })}
-          {line.includes(ayah.words.length - 1) && (
-            <span className="end" style={{ paddingInline: metrics.gap / 2 }}>
-              {ayah.end}
-            </span>
-          )}
-          {page.part < page.parts - 1 && line.includes(page.last) && (
+          {line.map((t, k) => (
+            <Fragment key={`${t.n}-${t.i}`}>
+              {phrase(line, k, row)}
+              {t.i === ayahs[t.n - 1].words.length - 1 && (
+                <span className="end" data-ayah={t.n} style={{ paddingInline: metrics.gap / 2 }}>
+                  {ayahs[t.n - 1].end}
+                </span>
+              )}
+            </Fragment>
+          ))}
+          {page.part < page.parts - 1 && row === page.lines.length - 1 && (
             <span className="more" style={{ width: metrics.fontSize }} aria-label="ادامه دارد">
               …
             </span>
