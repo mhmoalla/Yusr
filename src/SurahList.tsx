@@ -108,7 +108,7 @@ export function SurahList(props: {
         </form>
       </div>
 
-      {!query && <UpdateNotice onOpen={() => { leave(); props.onChanges() }} />}
+      {!query && <UpdateNotice onOpen={() => { leave(); props.onGuide() }} />}
       {!query && <Resume onOpen={open} />}
       {!query && <InstallOffer />}
 

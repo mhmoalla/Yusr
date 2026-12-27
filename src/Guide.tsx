@@ -1,4 +1,5 @@
 import { useLayoutEffect } from 'react'
+import { markChangesSeen } from './changesSeen'
 import { loadQuranFont } from './quran'
 import { themes } from './themes'
 import './guide.css'
@@ -51,6 +52,10 @@ export function Guide({ topic, onClose }: { topic?: string; onClose: () => void 
     if (topic) goTo(topic, 'instant')
     loadQuranFont().catch(() => {})
   }, [topic])
+  useLayoutEffect(() => {
+    // از پیام به‌روز شدن آمده است (UpdateNotice.tsx).
+    if (history.state?.news) markChangesSeen()
+  }, [])
   const jump = (id: string) => goTo(id, matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth')
   return (
     <main className="guide">

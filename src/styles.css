@@ -521,11 +521,8 @@ button {
 .update {
   margin-bottom: 0.25rem;
 }
-.update .install-button {
-  padding-block: 0.5rem;
-}
 .update b {
-  display: block;
+  white-space: nowrap;
   color: var(--accent);
   font-weight: 600;
 }

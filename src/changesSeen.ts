@@ -4,7 +4,7 @@ import { hasReadBefore } from './hints'
 const KEY = 'changes-seen'
 const total = changes.reduce((sum, { items }) => sum + items.length, 0)
 
-/** از وقتی کاربر آخرین بار «آخرین تغییرات» را دید (یا پیامش را بست)، چیزی به فهرست اضافه شده است. */
+/** از وقتی کاربر آخرین بار «آخرین تغییرات» را دید (یا پیام به‌روز شدن را باز کرد یا بست)، چیزی به فهرست اضافه شده است. */
 export function hasUnseenChanges() {
   try {
     const seen = localStorage.getItem(KEY)
