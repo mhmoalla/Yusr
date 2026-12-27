@@ -18,6 +18,7 @@ export function SurahList(props: {
   onAbout: (surah: number, question?: number) => void
   onGuide: () => void
   onChanges: () => void
+  onMarks: () => void
 }) {
   const { onOpen, onAbout } = props
   const [query, setQuery] = useState(lastQuery)
@@ -54,7 +55,8 @@ export function SurahList(props: {
     <main className="home">
       <Arch />
       <header className="home-head">
-        <HomeMenu onGuide={() => { leave(); props.onGuide() }} onChanges={() => { leave(); props.onChanges() }} />
+        <HomeMenu onGuide={() => { leave(); props.onGuide() }} onChanges={() => { leave(); props.onChanges() }}
+          onMarks={() => { leave(); props.onMarks() }} />
         {/* قلم قرآن «ی» فارسی ندارد؛ «ي» در اول کلمه همان شکل را دارد. */}
         <h1 lang="ar">قرآن يُسر</h1>
         <ThemeMenu />

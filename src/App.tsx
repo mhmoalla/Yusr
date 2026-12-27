@@ -1,17 +1,19 @@
 import { useEffect, useState } from 'react'
 import { About } from './About'
 import { ChangeLog } from './ChangeLog'
+import { Marks } from './Marks'
 import { hasAbout, surahs } from './quran'
 import { Reader } from './Reader'
 import { Guide } from './Guide'
 import { SurahList } from './SurahList'
 
-// نشانی‌ها: «#/» فهرست سوره‌ها، «#/2/15» آیهٔ ۱۵ سورهٔ ۲، «#/2/0» صفحهٔ عنوان سورهٔ ۲،«#/97/about» صفحهٔ «دربارهٔ سوره»، «#/help/move» بخشی از راهنما
-type Route = { guide: true; topic?: string } | { changes: true } | { surah: number; about: true; question: number } | { surah: number; ayah: number }
+// نشانی‌ها: «#/» فهرست سوره‌ها، «#/2/15» آیهٔ ۱۵ سورهٔ ۲، «#/2/0» صفحهٔ عنوان سورهٔ ۲،«#/97/about» صفحهٔ «دربارهٔ سوره»، «#/help/move» بخشی از راهنما، «#/marks» آیه‌های نشان‌شده
+type Route = { guide: true; topic?: string } | { changes: true } | { marks: true } | { surah: number; about: true; question: number } | { surah: number; ayah: number }
 function readRoute(): Route | null {
   const help = /^#\/help(?:\/(\w+))?$/.exec(location.hash)
   if (help) return { guide: true as const, topic: help[1] }
   if (location.hash === '#/changes') return { changes: true as const }
+  if (location.hash === '#/marks') return { marks: true as const }
   const m = /^#\/(\d+)(?:\/(\d+|about))?/.exec(location.hash)
   const surah = Number(m?.[1])
   if (!surahs.some((s) => s.id === surah)) return null
@@ -43,9 +45,10 @@ export function App() {
   }
 
   if (!route) return <SurahList onOpen={(surah, ayah = 1) => go(`${surah}/${ayah}`)}
-    onGuide={() => go('help')} onChanges={() => go('changes')} onAbout={(s, q) => go(`${s}/about${q ? '/' + q : ''}`)} />
+    onGuide={() => go('help')} onChanges={() => go('changes')} onMarks={() => go('marks')} onAbout={(s, q) => go(`${s}/about${q ? '/' + q : ''}`)} />
   if ('guide' in route) return <Guide topic={route.topic} onClose={close} />
   if ('changes' in route) return <ChangeLog onHelp={(topic) => go(`help/${topic}`)} onClose={close} />
+  if ('marks' in route) return <Marks onOpen={(surah, ayah) => go(`${surah}/${ayah}`)} onClose={close} />
   if ('about' in route)
     return <About key={route.surah} surah={route.surah} question={route.question} onRead={(ayah) => go(`${route.surah}/${ayah}`)} onClose={close} />
   return <Reader key={`${route.surah}/${route.ayah}`} surah={route.surah} startAyah={route.ayah}

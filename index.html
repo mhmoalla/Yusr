@@ -17,6 +17,7 @@
         var t = localStorage.getItem('theme')
         if (!t) t = matchMedia('(prefers-color-scheme: light)').matches ? 'cream' : 'night'
         document.documentElement.dataset.theme = t
+        document.documentElement.dataset.size = localStorage.getItem('size') || 'normal'
       } catch (e) {}
     </script>
   </head>

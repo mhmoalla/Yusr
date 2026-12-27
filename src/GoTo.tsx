@@ -3,14 +3,34 @@ import type { ReactNode } from 'react'
 import { fa } from './quran'
 import { latinDigits } from './search'
 
-/** نام سوره و شمارهٔ آیه در بالای صفحه؛ با لمسش کادری باز می‌شود که شمارهٔ آیه را می‌گیرد و به آن می‌رود. */
-export function GoTo(props: { count: number; hidden: boolean; onGo: (ayah: number) => void; children: ReactNode }) {
-  const { count, hidden, onGo, children } = props
+/**
+ * نام سوره و شمارهٔ آیه در بالای صفحه؛ با لمسش کادری باز می‌شود که شمارهٔ آیه را می‌گیرد و به آن می‌رود.
+ * نشان کردن آیه هم همین‌جاست تا دکمه‌ای به صفحهٔ آیه اضافه نشود.
+ */
+export function GoTo(props: {
+  count: number
+  hidden: boolean
+  /** آیه‌های این صفحه */
+  from: number
+  to: number
+  /** آیه‌های نشان‌شدهٔ این سوره */
+  marked?: number[]
+  onMark: (ayah: number) => void
+  onGo: (ayah: number) => void
+  children: ReactNode
+}) {
+  const { count, hidden, from, to, marked, onMark, onGo, children } = props
   const [text, setText] = useState('')
   const dialog = useRef<HTMLDialogElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const ayah = Number(text)
   const ok = ayah >= 1 && ayah <= count
+  const isMarked = (n: number) => !!marked?.includes(n)
+  // کادر بسته می‌شود تا رنگی شدن شمارهٔ آیه دیده شود.
+  const mark = (n: number) => {
+    dialog.current!.close()
+    onMark(n)
+  }
 
   return (
     <>
@@ -18,7 +38,7 @@ export function GoTo(props: { count: number; hidden: boolean; onGo: (ayah: numbe
         type="button"
         className="where-button"
         aria-haspopup="dialog"
-        title="رفتن به آیهٔ دیگر"
+        title="رفتن به آیهٔ دیگر یا نشان کردن آیه"
         disabled={hidden}
         onClick={() => {
           setText('')
@@ -33,7 +53,7 @@ export function GoTo(props: { count: number; hidden: boolean; onGo: (ayah: numbe
       <dialog
         ref={dialog}
         className="goto"
-        aria-label="رفتن به آیه"
+        aria-label="رفتن به آیه یا نشان کردن آن"
         // چپ و راستِ صفحه‌کلید این‌جا نباید آیه را ورق بزند.
         onKeyDown={(e) => e.stopPropagation()}
         // فرم همهٔ کادر را پر می‌کند؛ پس لمس خود dialog یعنی بیرون کادر.
@@ -69,6 +89,27 @@ export function GoTo(props: { count: number; hidden: boolean; onGo: (ayah: numbe
             {text && !ok && `این سوره ${fa(count)} آیه دارد.`}
           </p>
         </form>
+        <div className="goto-mark">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M7 4.5h10v15l-5-4-5 4z" />
+          </svg>
+          {from === to ? (
+            <button type="button" className="goto-mark-one" aria-pressed={isMarked(from)} onClick={() => mark(from)}>
+              {isMarked(from) ? 'برداشتن نشان این آیه' : 'نشان کردن این آیه'}
+            </button>
+          ) : (
+            <>
+              <span id="goto-mark-label">نشان کردن</span>
+              <div role="group" aria-labelledby="goto-mark-label">
+                {Array.from({ length: to - from + 1 }, (_, i) => from + i).map((n) => (
+                  <button key={n} type="button" className="goto-mark-n" aria-pressed={isMarked(n)} onClick={() => mark(n)}>
+                    {fa(n)}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
       </dialog>
     </>
   )

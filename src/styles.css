@@ -47,6 +47,13 @@ html {
   background: var(--bg);
   -webkit-text-size-adjust: 100%;
 }
+/* اندازهٔ نوشته که خواننده در صفحهٔ اول انتخاب می‌کند؛ آیه هم از همین اندازه می‌گیرد (textSize.ts). */
+[data-size='large'] {
+  font-size: 115%;
+}
+[data-size='huge'] {
+  font-size: 130%;
+}
 body {
   background: var(--bg);
   color: var(--ink);
@@ -251,6 +258,29 @@ button {
   margin-inline-start: auto;
   color: var(--accent);
 }
+/* سه اندازهٔ نوشته، زیر رنگ‌ها. خود دکمه‌ها با انتخاب اندازه بزرگ و کوچک نمی‌شوند. */
+.text-sizes {
+  margin-top: 0.375rem;
+  padding-top: 0.375rem;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-top: 1px solid var(--rule);
+}
+.text-sizes button {
+  height: 48px;
+  font-size: 15px;
+  border-radius: 0.75rem;
+}
+.text-sizes button:nth-child(2) {
+  font-size: 20px;
+}
+.text-sizes button:nth-child(3) {
+  font-size: 25px;
+}
+.text-sizes [aria-checked='true'] {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
 .home-menu .themes {
   inset-inline: 11px auto;
 }
@@ -324,6 +354,7 @@ button {
   border: 0;
   outline: 0;
   appearance: none;
+  text-overflow: ellipsis;
 }
 .search input::placeholder {
   color: var(--soft);
@@ -497,7 +528,7 @@ button {
   padding: 0;
   margin-top: 0.75rem;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr));
   column-gap: 2.5rem;
 }
 .surahs li {
@@ -666,6 +697,10 @@ button {
 .end,
 .more {
   color: var(--soft);
+}
+/* آیه‌ای که خواننده نشانش کرده است */
+.end.marked {
+  color: var(--accent);
 }
 /* بالای آیهٔ اول سوره؛ کوچک‌تر از خود آیه. بلندی سطرش در layout.ts است. */
 .basmala {
@@ -1187,6 +1222,53 @@ button {
 }
 .goto p:not(:empty) {
   margin-top: 0.5rem;
+}
+/* نشان کردن آیه، زیر «برو به آیه» */
+.goto .goto-mark {
+  padding: 0.5rem 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  border-top: 1px solid var(--rule);
+}
+.goto-mark svg {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.75;
+  stroke-linejoin: round;
+}
+.goto-mark:has(.goto-mark-one[aria-pressed='true']) svg {
+  fill: var(--accent);
+}
+.goto-mark span {
+  flex: none;
+}
+.goto-mark div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+.goto .goto-mark button {
+  padding-inline: 0;
+  color: var(--ink);
+  font-weight: 400;
+  background: none;
+}
+.goto .goto-mark-one {
+  flex: 1;
+  text-align: start;
+}
+.goto .goto-mark .goto-mark-n {
+  min-width: 40px;
+  border: 1px solid color-mix(in srgb, var(--ink) 28%, transparent);
+}
+.goto .goto-mark .goto-mark-n[aria-pressed='true'] {
+  color: var(--bg);
+  background: var(--accent);
+  border-color: var(--accent);
 }
 .where [lang='ar'] {
   font-size: 1.125rem;

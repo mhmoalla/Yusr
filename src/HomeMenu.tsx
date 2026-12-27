@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 
-/** منوی گوشهٔ بالا سمت راست صفحهٔ اول: راهنما و آخرین تغییرات. */
-export function HomeMenu({ onGuide, onChanges }: { onGuide: () => void; onChanges: () => void }) {
+/** منوی گوشهٔ بالا سمت راست صفحهٔ اول: آیه‌های نشان‌شده، راهنما و آخرین تغییرات. */
+export function HomeMenu({ onMarks, onGuide, onChanges }: { onMarks: () => void; onGuide: () => void; onChanges: () => void }) {
   const [open, setOpen] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
 
@@ -22,6 +22,12 @@ export function HomeMenu({ onGuide, onChanges }: { onGuide: () => void; onChange
         <>
           <div className="theme-backdrop" onClick={close} />
           <nav className="themes" aria-label="منو">
+            <button type="button" className="theme" onClick={onMarks}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M7 4.5h10v15l-5-4-5 4z" />
+              </svg>
+              نشان‌شده
+            </button>
             <button type="button" className="theme" onClick={onGuide}>
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <circle cx="12" cy="12" r="8.5" />

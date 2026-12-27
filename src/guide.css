@@ -107,3 +107,28 @@
 .changes a span {color: var(--accent);font-size: 0.9em;white-space: nowrap}
 .changes a svg {margin-inline-start: 0.2em;vertical-align: middle}
 .guide-top {display:block;margin:auto;min-height:44px}
+.marks-empty {padding-top: 1.5rem;color: var(--soft);text-wrap: pretty}
+.marks {list-style: none;padding: 0}
+.marks li {display: flex;align-items: start;border-bottom: 1px solid var(--rule)}
+.mark-body {flex: 1;min-width: 0;padding-bottom: 0.4rem}
+.mark-open {width: 100%;padding-block: 0.9rem 0.3rem;display: grid;gap: 0.3rem;text-align: start}
+.mark-where {color: var(--accent);font-size: 0.9375rem}
+.mark-where [lang='ar'] {font-size: 1.125rem}
+/* از آیهٔ بلند فقط شروعش می‌آید؛ همه‌اش با لمس باز می‌شود. */
+.mark-arabic, .mark-meaning {display: -webkit-box;-webkit-box-orient: vertical;-webkit-line-clamp: 2;overflow: hidden}
+.mark-arabic {font-size: 1.5rem;line-height: 1.9}
+.mark-meaning {color: var(--soft);line-height: 1.8}
+/* یادداشت خواننده؛ تا ننوشته، فقط یک دعوت کم‌رنگ است. */
+.mark-note {display: flex;align-items: start;gap: 0.5rem;width: 100%;min-height: 44px;padding-block: 0.6rem;text-align: start;line-height: 1.7}
+.mark-note svg {flex: none;width: 1.1rem;height: 1.7em;fill: none;stroke: var(--accent);stroke-width: 1.75;stroke-linejoin: round}
+.mark-note span {min-width: 0;overflow-wrap: anywhere}
+.mark-note.empty {width: auto;padding-inline-end: 1rem;color: var(--soft);font-size: 0.9375rem}
+.mark-note.empty svg {stroke: currentColor}
+/* کمتر از ۱۶ پیکسل، آیفون موقع نوشتن صفحه را بزرگ می‌کند. */
+.mark-write {display: block;width: 100%;margin-block: 0.4rem 0.5rem;padding: 0.5rem 0.75rem;field-sizing: content;min-height: 3.75rem;resize: none;font: inherit;line-height: 1.7;color: var(--ink);background: var(--veil);border: 1px solid var(--accent);border-radius: 0.75rem}
+.mark-write:focus-visible {outline: 0;border-radius: 0.75rem}
+.mark-write::placeholder {color: var(--soft);opacity: 1}
+.mark-toggle {flex: none;width: 44px;height: 44px;margin-block-start: 0.4rem;margin-inline-end: -11px;display: grid;place-items: center}
+.mark-toggle svg {width: 22px;height: 22px;fill: var(--accent);stroke: var(--accent);stroke-width: 1.75;stroke-linejoin: round}
+.marks .off .mark-open {opacity: 0.45}
+.marks .off .mark-toggle svg {fill: none}

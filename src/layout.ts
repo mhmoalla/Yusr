@@ -1,4 +1,5 @@
 import { QURAN_FONT, type Ayah, type Part } from './quran'
+import { textScale } from './textSize'
 
 /** کلمهٔ i از آیهٔ n */
 export interface Token {
@@ -34,8 +35,8 @@ export interface Metrics {
 const clamp = (min: number, v: number, max: number) => Math.min(max, Math.max(min, v))
 
 export function metricsFor(width: number, height: number): Metrics {
-  // اگر کاربر قلم مرورگر را بزرگ کرده باشد، آیه هم به همان نسبت بزرگ می‌شود.
-  const scale = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 || 1
+  // اگر کاربر نوشته را بزرگ کرده باشد، آیه هم به همان نسبت بزرگ می‌شود.
+  const scale = textScale()
   const fontSize = Math.round(clamp(34, Math.min(width, height) * 0.1, 54) * scale)
   return { width, height, fontSize, lineHeight: Math.round(fontSize * 2), gap: fontSize * 0.26, basmala: Math.round(fontSize * 1.6) }
 }
@@ -94,7 +95,8 @@ export function paginate(surah: number, ayahs: Ayah[], parts: Part[] | undefined
 
   const maxWidth = Math.min(m.width - 32, 760)
   // بالای آیه همیشه جای ترجمهٔ کلمه می‌ماند؛ پایین هم همان اندازه تا آیه وسط بماند.
-  const reserve = clamp(84, m.height * 0.18, 170)
+  // با نوشتهٔ بزرگ، ترجمه و عنوان بخش هم جای بیشتری می‌خواهند.
+  const reserve = clamp(84, m.height * 0.18, 170) * textScale()
   /** بیشترین تعداد خط صفحه‌ای که با آیهٔ n شروع می‌شود؛ در صفحهٔ کوچک، «بسم الله» جای یک خط را می‌گیرد. */
   const maxLinesAt = (n: number) => {
     const head = n === 1 && startsWithBasmala(surah) ? m.basmala : 0

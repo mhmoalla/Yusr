@@ -1,9 +1,11 @@
 import { useRef, useState } from 'react'
+import { applyTextSize, currentTextSize, textSizes } from './textSize'
 import { applyTheme, currentTheme, themes } from './themes'
 
-/** دکمهٔ کوچک گوشهٔ صفحهٔ اول که انتخاب رنگ صفحه را باز می‌کند. */
+/** دکمهٔ کوچک گوشهٔ صفحهٔ اول که انتخاب رنگ صفحه و اندازهٔ نوشته را باز می‌کند. */
 export function ThemeMenu() {
   const [theme, setTheme] = useState(currentTheme)
+  const [size, setSize] = useState(currentTextSize)
   const [open, setOpen] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
 
@@ -18,8 +20,8 @@ export function ThemeMenu() {
         ref={button}
         type="button"
         className="theme-button"
-        aria-label="رنگ صفحه"
-        title="رنگ صفحه"
+        aria-label="رنگ و اندازهٔ نوشته"
+        title="رنگ و اندازهٔ نوشته"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
@@ -36,7 +38,8 @@ export function ThemeMenu() {
         <>
           {/* لمس بیرون منو فقط آن را می‌بندد و سوره‌ای باز نمی‌کند. */}
           <div className="theme-backdrop" onClick={close} />
-          <div className="themes" role="radiogroup" aria-label="رنگ صفحه">
+          <div className="themes">
+            <div role="radiogroup" aria-label="رنگ صفحه">
             {themes.map((t) => (
               <button
                 key={t.id}
@@ -59,6 +62,26 @@ export function ThemeMenu() {
                 )}
               </button>
             ))}
+            </div>
+            {/* منو باز می‌ماند تا اندازه‌ها با هم مقایسه شوند؛ صفحهٔ پشتش همان لحظه عوض می‌شود. */}
+            <div className="text-sizes" role="radiogroup" aria-label="اندازهٔ نوشته">
+              {textSizes.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={size === s.id}
+                  aria-label={s.name}
+                  title={s.name}
+                  onClick={() => {
+                    applyTextSize(s.id)
+                    setSize(s.id)
+                  }}
+                >
+                  الف
+                </button>
+              ))}
+            </div>
           </div>
         </>
       )}

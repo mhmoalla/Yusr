@@ -4,11 +4,13 @@ import { flushSync } from 'react-dom'
 import { GoTo } from './GoTo'
 import { hintsLeft, learnHint } from './hints'
 import { rememberPlace } from './lastRead'
+import { readMarks, toggleMark } from './markedAyahs'
 import { hasBasmala, metricsFor, paginate, type Metrics, type Page, type Token } from './layout'
 import { NoteText } from './NoteText'
 import { fa, hasAbout, loadSurah, mushafPageLabel, rangeLabel, surahs, type Ayah, type Note, type Part, type RelatedVerse, type Surah } from './quran'
-import { useSound } from './sound'
+import { useSound, type Turn } from './sound'
 import { SurahFacts } from './SurahFacts'
+import { textScale } from './textSize'
 import { syncBrowserBar } from './themes'
 
 /**
@@ -187,8 +189,17 @@ function Pager(props: {
   /** بخشی از سوره که آیه‌های این صفحه در آن‌اند؛ ‎-1 اگر سوره بخش‌بندی نشده باشد */
   const partIndex = parts?.findIndex((p) => page.ayah >= p.from && page.ayah <= p.to) ?? -1
   const part = parts?.[partIndex]
-  const sound = useSound(surah, page.ayah, page.to)
+  const turnPage = useRef<() => Turn>(() => 'over')
+  const sound = useSound(surah, page.ayah, page.to, turnPage)
   const playing = sound.state === 'loading' || sound.state === 'on'
+
+  const [marks, setMarks] = useState(readMarks)
+  /** آیه‌های نشان‌شدهٔ هر سوره؛ شمارهٔ پایان آیه‌شان رنگی می‌شود. */
+  const markedIn = useMemo(() => {
+    const map = new Map<number, number[]>()
+    for (const m of marks) map.set(m.surah, [...(map.get(m.surah) ?? []), m.ayah])
+    return map
+  }, [marks])
 
   const track = useRef<HTMLDivElement>(null)
   const gesture = useRef<Gesture | null>(null)
@@ -237,13 +248,30 @@ function Pager(props: {
       // صفحهٔ عنوان، آیهٔ اول همان سوره حساب می‌شود.
       rememberPlace({ surah, ayah: pos.ayah || 1 }, { surah: next.surah, ayah: next.ayah || 1 })
       // صفحه‌ها یک خانه جابه‌جا شدند؛ ریل همان‌قدر برعکس می‌رود تا پرشی دیده نشود.
-      from += delta * NEXT_SIDE * size.w
+      // پخش صدا گاهی از چند صفحهٔ آخر یک آیهٔ بلند می‌گذرد؛ آن هم مثل یک ورق دیده می‌شود.
+      from += Math.sign(delta) * NEXT_SIDE * size.w
       moveTrack(from)
       track.current!.getBoundingClientRect()
     }
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches
     const ms = speed > 0 ? Math.min(420, Math.max(220, (Math.abs(from) / speed) * 1.6)) : 380
     moveTrack(0, still ? 0 : ms)
+  }
+
+  /** پخش صدای این صفحه تمام شده و صفحهٔ بعد را می‌خواهد. */
+  turnPage.current = () => {
+    // خواننده دارد توضیح یا معنی آیه را می‌خواند یا انگشتش روی صفحه است؛ ورق خوردن آن را از جلویش برمی‌دارد.
+    if (gesture.current || note.on || (gloss.on && gloss.whole) || document.querySelector('dialog[open]')) return 'wait'
+    // صدا مال همهٔ آیه است؛ پس از هر صفحهٔ آیهٔ بلند که باشیم، نوبت آیهٔ بعد است.
+    const steps = page.parts - page.part
+    if (near(page, steps)) {
+      settle(steps)
+      return 'turned'
+    }
+    if (!onTitle) return 'over'
+    if (failed.includes(surah)) return 'failed'
+    load(surah)
+    return 'wait'
   }
 
   /** رفتن به آیهٔ دلخواه. جای خواندن با این ثبت نمی‌شود، چون شاید فقط سر زدن باشد؛ با اولین ورق زدن ثبت می‌شود. */
@@ -570,10 +598,12 @@ function Pager(props: {
     const el = glossBox.current!
     const box = el.parentElement!
     box.classList.remove('tight')
+    // کسی که قلم را بزرگ کرده، متن ریزشده نمی‌خواهد؛ متن بلند زودتر به نمای قابل پیمایش می‌رود.
+    const scale = textScale()
     let room = fitFont(el, textTop, 16)
     if (el.offsetHeight > room) {
       box.classList.add('tight')
-      room = fitFont(el, textTop, gloss.whole ? 16 : 14)
+      room = fitFont(el, textTop, gloss.whole ? 16 * scale : 14)
     }
     setLongMeaning(gloss.whole && el.offsetHeight > room)
   }, [gloss.text, gloss.whole, size, textTop])
@@ -587,18 +617,19 @@ function Pager(props: {
     const el = noteBox.current!
     el.classList.remove('cut')
     el.style.maxHeight = ''
-    const room = fitFont(el, textTop, 16)
+    const scale = textScale()
+    const room = fitFont(el, textTop, 16 * scale)
     if (el.offsetHeight > room) {
       el.classList.add('cut')
       el.style.maxHeight = `${room}px`
     }
     const full = fullBox.current!
     full.classList.remove('brief')
-    const fullRoom = fitFont(full, size.h, 15)
+    const fullRoom = fitFont(full, size.h, 15 * scale)
     if (full.offsetHeight > fullRoom) {
       // سه بخش با قلم خوانا جا نشدند: از بخش قبل و بعد فقط عنوان می‌ماند.
       full.classList.add('brief')
-      fitFont(full, size.h, 15)
+      fitFont(full, size.h, 15 * scale)
     }
     full.parentElement!.scrollTop = 0
   }, [note.item, note.part, note.preview, note.full, size, textTop])
@@ -627,7 +658,7 @@ function Pager(props: {
                 style={{ transform: `translate3d(${d * NEXT_SIDE * size.w}px, 0, 0)` }}
               >
                 {p.ayah ? (
-                  <AyahText page={p} ayahs={books[p.surah].ayahs} metrics={metrics} />
+                  <AyahText page={p} ayahs={books[p.surah].ayahs} metrics={metrics} marked={markedIn.get(p.surah)} />
                 ) : (
                   <div className="surah-title">
                     <h1 lang="ar">{surahs[p.surah - 1].name}</h1>
@@ -713,11 +744,19 @@ function Pager(props: {
       )}
 
       {/* در صفحهٔ عنوان، نام سوره وسط صفحه است و آیه‌ای برای شنیدن نیست. */}
-      {!onTitle && <div className={gloss.on ? 'where off' : 'where'}>
+      {(!onTitle || sound.state === 'failed') && <div className={gloss.on ? 'where off' : 'where'}>
         {sound.state === 'failed' ? (
           <span role="alert">صدا پخش نشد. اینترنت را بررسی کن.</span>
         ) : (
-          <GoTo count={ayahs.length} hidden={gloss.on} onGo={goTo}>
+          <GoTo
+            count={ayahs.length}
+            hidden={gloss.on}
+            from={page.ayah}
+            to={page.to}
+            marked={markedIn.get(surah)}
+            onMark={(ayah) => setMarks(toggleMark({ surah, ayah }))}
+            onGo={goTo}
+          >
             <span lang="ar">{surahName}</span>
             <span>{page.to > page.ayah ? `${fa(page.ayah)} تا ${fa(page.to)}` : fa(page.ayah)}</span>
             <svg viewBox="0 0 12 12" aria-hidden="true">
@@ -728,11 +767,12 @@ function Pager(props: {
         )}
       </div>}
 
-      {!onTitle && <button
+      {/* در پخش پیوسته، صفحهٔ عنوان سورهٔ بعد هم دکمهٔ قطع دارد. */}
+      {(!onTitle || playing) && <button
         type="button"
         className="listen"
         data-state={sound.state}
-        aria-label={playing ? 'قطع صدا' : 'شنیدن آیه و ترجمه'}
+        aria-label={playing ? 'قطع صدا' : 'پخش آیه‌ها و ترجمه'}
         onClick={sound.toggle}
       >
         <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
@@ -930,7 +970,14 @@ function FullNote(props: { open: boolean; preview: boolean; onClose: () => void;
   )
 }
 
-const AyahText = memo(function AyahText({ page, ayahs, metrics }: { page: Page; ayahs: Ayah[]; metrics: Metrics }) {
+const AyahText = memo(function AyahText(props: {
+  page: Page
+  ayahs: Ayah[]
+  metrics: Metrics
+  /** آیه‌های نشان‌شدهٔ این سوره */
+  marked?: number[]
+}) {
+  const { page, ayahs, metrics, marked } = props
   const noteOf = ({ n, i }: Token) => ayahs[n - 1].notes?.find((note) => i >= note.from && i <= note.to)
   // عبارتی که در دو خط افتاده یک نشانه دارد، در خطی که کلمه‌های بیشتری از آن هست.
   const markedLine = (n: Note) => {
@@ -980,7 +1027,7 @@ const AyahText = memo(function AyahText({ page, ayahs, metrics }: { page: Page; 
             <Fragment key={`${t.n}-${t.i}`}>
               {phrase(line, k, row)}
               {t.i === ayahs[t.n - 1].words.length - 1 && (
-                <span className="end" data-ayah={t.n} style={{ paddingInline: metrics.gap / 2 }}>
+                <span className={marked?.includes(t.n) ? 'end marked' : 'end'} data-ayah={t.n} style={{ paddingInline: metrics.gap / 2 }}>
                   {ayahs[t.n - 1].end}
                 </span>
               )}
