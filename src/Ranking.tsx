@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
 import { lastPlaces } from './lastRead'
 import { fa } from './quran'
-import { lastStats, loadStats, todayAyahs, type Answer, type Place, type Row } from './stats'
+import { lastStats, loadStats, todayAyahs, weekRead, type Answer, type Place, type Row } from './stats'
 import { syncBrowserBar } from './themes'
 import './guide.css'
 import './ranking.css'
@@ -49,9 +49,12 @@ export function Ranking({ onRead, onClose }: { onRead: (surah: number, ayah: num
 
   const [place] = useState(() => lastPlaces()[0])
   const stats = answer?.stats
-  const mine = answer?.me?.ayah ?? undefined
-  const newcomer = !place && !mine
-  const card = cardOf({ answer, state, newcomer })
+  const [week] = useState(() => weekRead(0))
+  // پس از آخرین جواب سرور باز هم خوانده است؛ تا جواب تازه بیاید، عدد خود گوشی درست است.
+  const behind = state !== 'fresh' && !!week && week.ayahs !== (answer?.me?.ayah?.ayahs ?? 0)
+  const mine = (!behind && answer?.me?.ayah) || undefined
+  const newcomer = !place && !mine && !week?.ayahs
+  const card = cardOf({ answer, state, newcomer, behind })
   const readers = stats?.readersNow ?? 0
   const again = <button type="button" className="ranking-again" onClick={load}>دوباره</button>
 
@@ -95,7 +98,7 @@ export function Ranking({ onRead, onClose }: { onRead: (surah: number, ayah: num
       <details className="ranking-more">
         <summary>چطور حساب می‌شود؟</summary>
         <p>
-          هر آیه‌ای که بخوانی و ورق بزنی، روزی یک بار شمرده می‌شود. ورق زدنِ تند و گوش دادن به پخش صدا حساب نمی‌شود. هفته از شنبه شروع می‌شود. نام کسی گرفته نمی‌شود و معلوم نمی‌شود چه خوانده‌ای.
+          هر آیه‌ای که بخوانی، روزی یک بار شمرده می‌شود. ورق زدنِ تند و گوش دادن به پخش صدا حساب نمی‌شود. هفته از شنبه شروع می‌شود. نام کسی گرفته نمی‌شود و معلوم نمی‌شود چه خوانده‌ای.
         </p>
       </details>
       <Share />
@@ -110,7 +113,12 @@ interface Card {
   blessed?: boolean
 }
 
-function cardOf({ answer, state, newcomer }: { answer?: Answer; state: 'wait' | 'fresh' | 'failed'; newcomer: boolean }): Card {
+function cardOf({ answer, state, newcomer, behind }: {
+  answer?: Answer
+  state: 'wait' | 'fresh' | 'failed'
+  newcomer: boolean
+  behind: boolean
+}): Card {
   const stats = answer?.stats
   const old = stats && !stats.top
   if (newcomer)
@@ -121,37 +129,59 @@ function cardOf({ answer, state, newcomer }: { answer?: Answer; state: 'wait' | 
         old ? 'نام و ثبت‌نام نمی‌خواهد.' : 'با خواندن چند آیه وارد رتبه‌بندی می‌شوی؛ نام و ثبت‌نام نمی‌خواهد.',
       ],
     }
-  if (!stats?.top) {
+  const week = weekRead(0)
+  const today = todayAyahs()
+  if (!stats?.top || behind) {
     // رتبه نرسیده یا سرور هنوز نسخهٔ قبلی است؛ فقط آنچه خود گوشی می‌داند.
-    const today = todayAyahs()
-    const waiting = !stats && state === 'wait'
+    const waiting = !old && state === 'wait'
+    if (week?.ayahs)
+      return {
+        big: `این هفته ${count(week.ayahs)} آیه خوانده‌ای`,
+        lines: waiting ? ['رتبه‌ات دارد می‌آید…'] : stats?.top ? ['رتبه‌ات هنوز تازه نشده است.'] : [],
+      }
     if (today) return { big: `امروز ${count(today)} آیه خوانده‌ای`, lines: waiting ? ['رتبه‌ات دارد می‌آید…'] : [] }
+    const before = weekRead(1)?.ayahs
+    if (before)
+      return { big: `هفتهٔ پیش ${count(before)} آیه خواندی`, lines: [waiting ? 'رتبه‌ها دارد می‌آید…' : 'از همان‌جا که بودی ادامه بده.'] }
     // شاید این هفته رتبه‌ای نداشته باشد؛ پس «رتبه‌ات» وعده داده نمی‌شود.
     return waiting ? { big: 'رتبه‌ها دارد می‌آید…', lines: [] } : { big: 'خوش برگشتی', lines: ['از همان‌جا که بودی ادامه بده.'] }
   }
 
   const mine = answer?.me?.ayah
   if (!mine) {
-    if (stats.top.length) return { big: 'این هفته هنوز رتبه نداری', lines: ['با خواندن و ورق زدنِ چند آیه وارد رتبه‌بندی می‌شوی.'] }
+    // هفته از آنچه دارد شروع می‌شود، نه از نداشتن. «کمتر از هفتهٔ پیش» هیچ‌جا گفته نمی‌شود.
+    const before = weekRead(1)?.ayahs
+    const last = before && `هفتهٔ پیش ${count(before)} آیه خواندی`
+    if (stats.top.length)
+      return last
+        ? { big: last, lines: ['با خواندن چند آیه، این هفته هم وارد رتبه‌بندی می‌شوی.'] }
+        : { big: 'این هفته هنوز رتبه نداری', lines: ['با خواندن چند آیه وارد رتبه‌بندی می‌شوی.'] }
     const saturday = new Date(dayTime(stats.chart[stats.chart.length - 1][0])).getUTCDay() === 6
+    if (last)
+      return { big: last, lines: [saturday ? 'هفتهٔ تازه شروع شد. تو شروع کن.' : 'رتبه‌بندی این هفته هنوز خالی است. تو شروع کن.'] }
     return saturday
       ? { big: 'هفتهٔ تازه شروع شد', lines: ['رتبه‌بندی هنوز خالی است. تو شروع کن.'] }
       : { big: 'رتبه‌بندی هنوز خالی است', lines: ['این هفته را تو شروع کن.'] }
   }
 
   const { rank, of, ayahs, gap, ties } = mine
+  // تعداد روز را فقط گوشی می‌داند؛ اگر جمعش با سرور یکی نیست، شاید روزی کم باشد و گفته نمی‌شود.
+  const days = week?.ayahs === ayahs ? week.days : 0
+  const inDays = days > 1 ? ` در ${fa(days)} روز` : ''
   if (rank === 1) {
     const how =
-      of === 1 ? `این هفته فعلاً فقط تو رتبه داری: ${count(ayahs)} آیه.`
+      of === 1 ? `فعلاً فقط تو رتبه داری: ${count(ayahs)} آیه${inDays}.`
       : ties ? `تو و ${count(ties)} نفر دیگر، هر کدام ${count(ayahs)} آیه خوانده‌اید.`
-      : `این هفته بیشتر از همه خوانده‌ای: ${count(ayahs)} آیه.`
+      : `بیشتر از همه خوانده‌ای: ${count(ayahs)} آیه${inDays}.`
     return { big: 'نفر اول این هفته', lines: [how, BLESSING], blessed: true }
   }
-  const read = `این هفته ${count(ayahs)} آیه خوانده‌ای`
-  const next = gap <= NEAR ? [`با ${count(gap)} آیهٔ دیگر یک پله بالاتر می‌روی.`] : []
-  if (rank <= Math.ceil(of / 2)) return { big: `${rankLabel(rank)} از ${fa(of)} نفر`, lines: [`${read}.`, ...next] }
+  const next =
+    gap <= NEAR ? [`با ${count(gap)} آیهٔ دیگر یک پله بالاتر می‌روی.`]
+    : days && !today ? [`امروز هم بخوانی، می‌شود ${fa(days + 1)} روز.`]
+    : []
+  if (rank <= Math.ceil(of / 2)) return { big: `${rankLabel(rank)} از ${fa(of)} نفر`, lines: [`این هفته ${count(ayahs)} آیه${inDays} خوانده‌ای.`, ...next] }
   // در نیمهٔ پایین، خواندن خود شخص درشت است، نه رتبه‌اش.
-  return { big: read, lines: [...next, `رتبهٔ تو: ${fa(rank)}`] }
+  return { big: `این هفته ${count(ayahs)} آیه خوانده‌ای`, lines: [`${inDays && `${inDays.trim()} · `}رتبهٔ تو: ${fa(rank)}`, ...next] }
 }
 
 function Top({ rows, mine }: { rows: Row[]; mine?: Place }) {

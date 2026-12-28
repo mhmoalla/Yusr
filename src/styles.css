@@ -479,6 +479,40 @@ button {
   margin-inline-end: 0.5rem;
   color: var(--soft);
 }
+/* خواندنِ این هفتهٔ کاربر؛ کم‌رنگ، تا «ادامهٔ خواندن» تنها جای پررنگ بماند */
+.week-line {
+  width: 100%;
+  max-width: 28rem;
+  min-height: 3rem;
+  margin: 0.25rem auto 0;
+  padding-inline: 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  text-align: start;
+  font-size: 0.875rem;
+  color: var(--soft);
+}
+.resumes:has(.resume-dots) + .week-line {
+  margin-top: 0;
+}
+/* هر بار یک خبر: تا پیام به‌روز شدن بسته نشده، این سطر نمی‌آید. */
+.update ~ .week-line {
+  display: none;
+}
+.week-line span {
+  flex: 1;
+}
+.week-line svg {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 /* پیشنهاد نصب: هم‌عرض جستجو، ولی بی‌زمینه تا از «ادامهٔ خواندن» کم‌رنگ‌تر باشد */
 .install {
   max-width: 28rem;

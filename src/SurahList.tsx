@@ -9,6 +9,7 @@ import { SearchResults } from './SearchResults'
 import { ThemeMenu } from './ThemeMenu'
 import { syncBrowserBar } from './themes'
 import { UpdateNotice } from './UpdateNotice'
+import { WeekLine } from './WeekLine'
 
 // بعد از برگشتن از یک سوره یا به‌روز شدن خودکار (offline.ts)، فهرست همان‌جایی است که بود.
 let lastScroll = Number(history.state?.scroll) || 0
@@ -113,6 +114,7 @@ export function SurahList(props: {
 
       {!query && <UpdateNotice onOpen={() => { leave(); props.onChanges() }} />}
       {!query && <Resume onOpen={open} />}
+      {!query && <WeekLine onOpen={() => { leave(); props.onRanking() }} />}
       {!query && <InstallOffer />}
 
       <p className="no-surah" role="status">

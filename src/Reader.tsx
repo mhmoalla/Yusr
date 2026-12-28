@@ -3,7 +3,7 @@ import type { FocusEvent, PointerEvent, ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { GoTo } from './GoTo'
 import { hintsLeft, learnHint } from './hints'
-import { rememberPlace } from './lastRead'
+import { lastPlaces, rememberPlace } from './lastRead'
 import { readMarks, toggleMark } from './markedAyahs'
 import { hasBasmala, metricsFor, paginate, type Metrics, type Page, type Token } from './layout'
 import { NoteText } from './NoteText'
@@ -57,6 +57,8 @@ type Gesture = {
 const readTime = (page: Page) => Math.min(3000, page.lines.flat().length * 250)
 /** صفحه‌ای که ورق نخورده و برنامه همان‌جا بسته شده؛ نشانهٔ خواندنش ضعیف‌تر است، پس زمان بیشتری می‌خواهد. */
 const stayTime = (page: Page) => Math.max(5000, page.lines.flat().length * 500)
+/** برگشتن به برنامه بعد از این مدت، نشست تازه است؛ وگرنه آیهٔ دیشب با یک نگاهِ امروز، برای امروز هم شمرده می‌شد. */
+const NEW_SITTING = 3_600_000
 
 const learned = (key: string) => {
   try {
@@ -232,13 +234,11 @@ function Pager(props: {
     history.replaceState({ ...history.state, word: pos.word }, '', `#/${surah}/${pos.ayah}`)
   }, [surah, pos.ayah, pos.word])
 
-  /** این صفحه از کی جلوی خواننده است */
-  const shownAt = useRef(0)
   /** زمانی که این صفحه واقعاً روی گوشی پیدا بوده، بی مدتی که برنامه در پس‌زمینه بوده است */
   const seen = useRef({ ms: 0, from: 0 })
+  const seenTime = () => seen.current.ms + (document.hidden ? 0 : Date.now() - seen.current.from)
   const heard = useRef(false)
   useEffect(() => {
-    shownAt.current = Date.now()
     seen.current = { ms: 0, from: Date.now() }
     heard.current = false
   }, [pos])
@@ -250,15 +250,25 @@ function Pager(props: {
   /** آخرین صفحهٔ هر نشست ورق نمی‌خورد؛ با بستن سوره یا بیرون رفتن از برنامه شمرده می‌شود. */
   const countStay = useRef(() => {})
   countStay.current = () => {
-    const ms = seen.current.ms + (document.hidden ? 0 : Date.now() - seen.current.from)
-    if (!onTitle && !heard.current && page.part === page.parts - 1 && ms >= stayTime(page)) countRead(surah, page.ayah, page.to)
+    if (onTitle || heard.current || page.part < page.parts - 1 || seenTime() < stayTime(page)) return
+    countRead(surah, page.ayah, page.to)
+    // کسی که هنوز هیچ‌وقت ورق نزده هم «ادامهٔ خواندن» داشته باشد. جای ثبت‌شده با سر زدن به آیه‌ای دیگر عوض نمی‌شود.
+    const here = { surah, ayah: page.ayah }
+    if (!lastPlaces().length) rememberPlace(here, here)
+    seen.current = { ms: 0, from: Date.now() }
   }
   // layout، تا فهرستی که بعد از بستن سوره می‌آید همین شمارش را ببیند.
   useLayoutEffect(() => {
+    let left = 0
     const onVisibility = () => {
-      if (document.hidden) seen.current.ms += Date.now() - seen.current.from
-      else seen.current.from = Date.now()
-      if (document.hidden) countStay.current()
+      if (document.hidden) {
+        left = Date.now()
+        seen.current.ms += left - seen.current.from
+        countStay.current()
+      } else {
+        if (Date.now() - left > NEW_SITTING) seen.current.ms = 0
+        seen.current.from = Date.now()
+      }
     }
     // capture، تا پیش از فرستادن آمار در stats.ts شمرده شود.
     document.addEventListener('visibilitychange', onVisibility, true)
@@ -278,7 +288,7 @@ function Pager(props: {
   /** bySound: پخش صدا ورق زده است، نه خواننده */
   const settle = (delta: number, speed = 0, bySound = false) => {
     // آیهٔ چندصفحه‌ای با گذشتن از صفحهٔ آخرش خوانده شده است.
-    if (delta && !bySound && !onTitle && page.part === page.parts - 1 && Date.now() - shownAt.current >= readTime(page))
+    if (delta && !bySound && !onTitle && page.part === page.parts - 1 && seenTime() >= readTime(page))
       countRead(surah, page.ayah, page.to)
     const next = near(page, delta)
     let from = readOffset()
