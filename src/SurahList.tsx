@@ -88,8 +88,8 @@ export function SurahList(props: {
             autoComplete="off"
             autoCorrect="off"
             spellCheck={false}
-            placeholder="سوره، آیه، عبارت یا شمارهٔ صفحه"
-            aria-label="جستجوی سوره، آیه، عبارت یا شمارهٔ صفحه"
+            placeholder="سوره، آیه، موضوع یا شمارهٔ صفحه"
+            aria-label="جستجوی سوره، آیه، موضوع، عبارت یا شمارهٔ صفحه"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />

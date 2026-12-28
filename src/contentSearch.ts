@@ -1,4 +1,5 @@
 import raw from './data/search.json'
+import rawTopics from './data/topics.json'
 import { plain } from './search'
 
 type Kind = 'verse' | 'question' | 'topic'
@@ -38,6 +39,34 @@ while (index.length < entries.length) {
   await new Promise((next) => setTimeout(next))
 }
 
+const cut = (text: string, start: number) =>
+  (start ? '… ' : '') + (text.length > start + 110 ? text.slice(start, start + 110).replace(/\s+\S*$/, '') + ' …' : text.slice(start))
+
+const verses = new Map(entries.filter(([, , kind]) => kind === 'verse').map(([surah, n, , , body]) => [surah + ':' + n, body!]))
+const topics = (rawTopics as unknown as [string, string[], [number, number, number][]][]).map(([title, words, ayahs]) => ({
+  title,
+  keys: [title, ...words].map(plain),
+  ayahs: ayahs.map(([surah, n, start]) => ({ surah, n, preview: cut(verses.get(surah + ':' + n)!, start) })),
+}))
+
+/** «آیه‌های دربارهٔ صبر در قرآن» ← «صبر»؛ «دروغ گفتن» ← «دروغ» */
+const LEAD = /^(ایه|ایات|ایه?های|های|ایهای|ی|درباره|دربارهی|در|مورد|راجع|به|موضوع|داستان|قصه|قصهی|ماجرای|حضرت)$/
+const TAIL = /^(کردن|گرفتن|دادن|گفتن|خوردن|داشتن|زدن|خواندن)$/
+
+/** موضوع‌هایی که نوشته نام یا هم‌معنی آن‌هاست. وسط کلمه و عبارت بلندتر حساب نمی‌شود: «نماز ابراهیم» دنبال چیز دیگری است. */
+export function findTopics(query: string) {
+  const parts = query.split(/[\s\u200c]+/).map(plain).filter(Boolean)
+  while (parts.length > 1 && LEAD.test(parts[0])) parts.shift()
+  const topic = parts.join('').replace(/(.{2,})درقران$/, '$1')
+  const forms = [plain(query), topic, parts.length > 1 && TAIL.test(parts.at(-1)!) ? parts.slice(0, -1).join('') : topic]
+  for (const form of forms) {
+    const exact = topics.filter(({ keys }) => keys.includes(form))
+    if (exact.length) return exact
+  }
+  // کلمهٔ نیمه‌نوشته، از چهار حرف؛ با سه حرف «غیب» به «غیبت» می‌رسد.
+  return topic.length < 4 || LEAD.test(topic) ? [] : topics.filter(({ keys }) => keys.some((key) => key.startsWith(topic))).slice(0, 2)
+}
+
 // فقط جست‌وجوی متن این فایل را بارگیری می‌کند. عبارت دقیق جلوتر از واژه‌های پراکنده می‌آید.
 export function findContent(query: string) {
   // «اللیل» و «اللذین» در قرآن با یک لام است و «السموات» را با دو الف هم می‌نویسند.
@@ -69,8 +98,7 @@ export function findContent(query: string) {
         start += word.length + 1
       }
     }
-    const preview = (start ? '… ' : '') + text.slice(start, start + 110) + (text.length > start + 110 ? ' …' : '')
-    results.push({ surah, n, kind, arabic, rank, preview })
+    results.push({ surah, n, kind, arabic, rank, preview: cut(text, start) })
   }
   // خود عبارت عربی پیدا شده است؛ آیه‌هایی که فقط همین کلمه‌ها را پراکنده دارند نتیجه را شلوغ می‌کنند.
   const phrase = results.some((r) => r.arabic)
