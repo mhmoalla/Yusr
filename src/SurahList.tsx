@@ -66,6 +66,7 @@ export function SurahList(props: {
         <h1 lang="ar">قرآن يُسر</h1>
         <ThemeMenu />
       </header>
+      <p className="home-purpose">ویژهٔ قرائت روزانه</p>
 
       {/* جستجو با پایین‌رفتن فهرست بالای صفحه می‌ماند؛ این نشانه می‌گوید کی چسبیده است. */}
       <div ref={mark} className="search-mark" />

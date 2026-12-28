@@ -158,6 +158,13 @@ button {
   line-height: 1.5;
   text-align: center;
 }
+/* زیرعنوان نام برنامه؛ جابه‌جایی‌اش آن را درست وسط لبهٔ حروف نام و کادر جستجو می‌آورد. */
+.home-purpose {
+  translate: 0 0.55rem;
+  color: var(--soft);
+  font-size: 0.9375rem;
+  text-align: center;
+}
 
 .theme-menu {
   position: absolute;
