@@ -13,6 +13,8 @@ import { countRead } from './stats'
 import { SurahFacts } from './SurahFacts'
 import { textScale } from './textSize'
 import { syncBrowserBar } from './themes'
+import { VoicePicker } from './VoicePicker'
+import { translationOn } from './voices'
 
 /**
  * مثل ورق‌زدن مصحف: آیهٔ بعد سمت چپ است و با سوایپ به راست می‌آید (-1).
@@ -27,6 +29,9 @@ const FULL_AT = 150 // از این مقدار بالا کشیدن، توضیح �
 const DROP_AT = 60 // در حالت تمام‌صفحه، از این مقدار پایین کشیدن آیه برمی‌گردد
 const EDGE = 40 // در حالت تمام‌صفحه، لمس این‌قدر از لبهٔ چپ و راست، حتی روی متن، آیه را برمی‌گرداند
 const SIDE = 1 / 3 // لمس این سهم از چپ و راست صفحه ورق می‌زند؛ لمس وسط کاری نمی‌کند تا هر تماسی آیه را عوض نکند
+
+/** ریشه و نکتهٔ یک کلمه؛ همراه معنی‌اش، زیر آیه می‌آید. */
+type Grammar = { phrase: string; root: string; text: string }
 
 type Gesture = {
   id: number
@@ -204,6 +209,8 @@ function Pager(props: {
   const turnPage = useRef<() => Turn>(() => 'over')
   const sound = useSound(surah, page.ayah, page.to, turnPage)
   const playing = sound.state === 'loading' || sound.state === 'on'
+  /** نام قاری پایین صفحه می‌آید؛ وقتی صدا پخش نشد هم می‌ماند تا بشود قاری دیگری را امتحان کرد. */
+  const showVoice = !onTitle && sound.state !== 'off'
 
   const [marks, setMarks] = useState(readMarks)
   /** آیه‌های نشان‌شدهٔ هر سوره؛ شمارهٔ پایان آیه‌شان رنگی می‌شود. */
@@ -218,11 +225,11 @@ function Pager(props: {
   /** whole یعنی معنی کامل آیه است، نه یک عبارت؛ from و to می‌گوید کدام آیه‌ها */
   const [gloss, setGloss] = useState({ text: '', on: false, whole: false, from: 0, to: 0 })
   /**
-   * آنچه زیر آیه می‌آید: توضیح یک عبارت، یا اگر part صفر یا بیشتر باشد، جای آیه در سوره.
+   * آنچه زیر آیه می‌آید: توضیح یک عبارت، ریشه و نکتهٔ کلمه‌ای که معنی‌اش بالاست (grammar)، یا اگر part صفر یا بیشتر باشد، جای آیه در سوره.
    * full یعنی کل صفحه را گرفته است.
    */
   const [note, setNote] = useState({
-    item: undefined as Note | undefined, phrase: '', part: -1, on: false, full: false, preview: false,
+    item: undefined as Note | undefined, grammar: undefined as Grammar[] | undefined, phrase: '', part: -1, on: false, full: false, preview: false,
   })
   const related = note.item?.related
   /** عبارتی که توضیحش بعد از برداشتن انگشت هنوز روی صفحه است */
@@ -407,20 +414,32 @@ function Pager(props: {
     closeNote()
     setGloss((g) => (g.on ? { ...g, on: false } : g))
   }
+  const phraseText = (ayah: Ayah, from: number, to: number) =>
+    ayah.words
+      .slice(from, to + 1)
+      .map((w) => w[0])
+      .join(' ')
   const openNote = (n: Note, ayah: Ayah) =>
     setNote({
       item: n,
+      grammar: undefined,
       preview: false,
-      phrase: ayah.words
-        .slice(n.from, n.to + 1)
-        .map((w) => w[0])
-        .join(' '),
+      phrase: phraseText(ayah, n.from, n.to),
       part: -1,
       on: true,
       full: false,
     })
+  /** ریشه و نکتهٔ کلمه‌هایی که با این کلمه یک معنی دارند؛ اگر نداشته باشند، پایین آیه خالی می‌ماند. */
+  const openGrammar = (el: HTMLElement) => {
+    const ayah = ayahAt(el)!
+    const at = phraseAt(el).map((word) => Number(word.dataset.word))
+    const grammar = ayah.grammar
+      ?.filter((w) => at.some((i) => i >= w.from && i <= w.to))
+      .map((w) => ({ phrase: phraseText(ayah, w.from, w.to), root: w.root, text: w.text }))
+    if (grammar?.length) setNote({ item: undefined, grammar, preview: false, phrase: '', part: -1, on: true, full: false })
+  }
   const openPart = () => {
-    setNote({ item: undefined, preview: false, phrase: '', part: partIndex, on: true, full: false })
+    setNote({ item: undefined, grammar: undefined, preview: false, phrase: '', part: partIndex, on: true, full: false })
     learnHint('part')
   }
   // هنگام بستن، آیهٔ مرتبط تا آخر پایین رفتنِ صفحه سر جایش می‌ماند تا متن وسط حرکت عوض نشود.
@@ -468,7 +487,9 @@ function Pager(props: {
       // توضیحِ باز با هر لمسی بسته می‌شود، مگر این‌که کاربر بخواهد با بالا کشیدن بزرگش کند.
       const up = -dy > Math.abs(dx)
       const open = held.current
-      if (up && note.on && (open.length || note.part >= 0) && (!g.note || open.includes(g.words[0]))) {
+      // اگر نکتهٔ صرفی باز است، بالا کشیدنِ عبارت نقطه‌دار مثل همیشه توضیحش را می‌آورد.
+      const grows = note.grammar ? !g.note : !g.note || open.includes(g.words[0])
+      if (up && note.on && (open.length || note.part >= 0) && grows) {
         g.mode = 'grow'
         moveTrack(0, 200)
         return
@@ -523,9 +544,18 @@ function Pager(props: {
         } else if (pull < HIDE_AT && note.on) setNote((n) => ({ ...n, on: false }))
       } else if (pull >= SHOW_AT) {
         const whole = g.mode === 'whole'
-        if (!gloss.on) whole ? setGloss(wholeMeaning(g.ayah)) : showWord(g.words[0])
+        if (!gloss.on) {
+          if (whole) setGloss(wholeMeaning(g.ayah))
+          else {
+            showWord(g.words[0])
+            openGrammar(g.words[0])
+          }
+        }
         learnHint(whole ? 'whole' : 'pull')
-      } else if (pull < HIDE_AT && gloss.on) setGloss((s) => ({ ...s, on: false }))
+      } else if (pull < HIDE_AT && gloss.on) {
+        setGloss((s) => ({ ...s, on: false }))
+        setNote((n) => ({ ...n, on: false }))
+      }
     } else if (g.mode === 'grow') setFull(-dy >= DROP_AT)
   }
 
@@ -543,7 +573,10 @@ function Pager(props: {
       const hint = g.mode
       if (gloss.on && hints[hint]) setHints((h) => ({ ...h, [hint]: false }))
       // معنی همهٔ آیه چند خط است و با انگشتِ نگه‌داشته خوانده نمی‌شود؛ تا لمس بعدی می‌ماند.
-      if (!stays) setGloss((s) => ({ ...s, on: false }))
+      if (!stays) {
+        setGloss((s) => ({ ...s, on: false }))
+        setNote((n) => ({ ...n, on: false }))
+      }
       return
     }
     if (g.mode === 'lift') {
@@ -582,10 +615,11 @@ function Pager(props: {
         }
       }
       if (tap && !again) {
-        // لمس کلمه: معنی‌اش می‌آید و تا لمس بعدی می‌ماند.
+        // لمس کلمه: معنی‌اش، و اگر داشت ریشه و نکته‌اش، می‌آید و تا لمس بعدی می‌ماند.
         showWord(g.words[0])
         holdWords(g.words)
         rest(g.words)
+        openGrammar(g.words[0])
         learnHint('pull')
         if (hints.pull) setHints((h) => ({ ...h, pull: false }))
       }
@@ -611,10 +645,12 @@ function Pager(props: {
       } else if (note.full) return
       else if (e.key === 'ArrowRight') settleRef.current(NEXT_SIDE)
       else if (e.key === 'ArrowLeft') settleRef.current(-NEXT_SIDE)
+      else if (e.key === 'Enter' && document.activeElement?.matches('.stage [data-word]'))
+        openGrammar(document.activeElement as HTMLElement)
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [note.on, note.full])
+  }, [note.on, note.full, ayahs])
 
   // با صفحه‌کلید: رفتن روی هر کلمه با Tab ترجمه‌اش و اگر داشت توضیحش را نشان می‌دهد.
   const onFocus = (e: FocusEvent<HTMLDivElement>) => {
@@ -623,6 +659,7 @@ function Pager(props: {
     showWord(el)
     const found = noteAt(el)
     if (found) openNote(found, ayahAt(el)!)
+    else openGrammar(el)
   }
   const onBlur = () => {
     if (gesture.current || note.full) return
@@ -639,7 +676,7 @@ function Pager(props: {
   const wholeHint = hints.whole && !hints.pull && !liftHint
   const partHint = hints.part && !hints.pull && !liftHint && !hints.whole && !!part
   // در هر آیه‌ای می‌آیند، نه فقط آیهٔ اول: خیلی‌ها با «ادامهٔ خواندن» یا جستجو وسط سوره باز می‌کنند.
-  const showHints = !onTitle && !gloss.on && !note.on && (hints.pull || liftHint || wholeHint || partHint || hints.sides)
+  const showHints = !onTitle && !showVoice &&!gloss.on && !note.on && (hints.pull || liftHint || wholeHint || partHint || hints.sides)
   const surahName = surahs[surah - 1].name
   /** بخشی که الان زیر آیه یا در تمام‌صفحه نشان داده می‌شود */
   const shown = parts?.[note.part]
@@ -650,7 +687,7 @@ function Pager(props: {
   const noteBox = useRef<HTMLDivElement>(null)
   const fullBox = useRef<HTMLDivElement>(null)
   const hintsBox = useRef<HTMLDivElement>(null)
-  const pageBox = useRef<HTMLParagraphElement>(null)
+  const pageBox = useRef<HTMLDivElement>(null)
   /** راهنماها تا جای شمارهٔ صفحه پایین آمده‌اند */
   const [hintsLow, setHintsLow] = useState(false)
   useLayoutEffect(() => {
@@ -693,7 +730,7 @@ function Pager(props: {
       fitFont(full, size.h, 15 * scale)
     }
     full.parentElement!.scrollTop = 0
-  }, [note.item, note.part, note.preview, note.full, size, textTop])
+  }, [note.item, note.grammar, note.part, note.preview, note.full, size, textTop])
 
   return (
     <>
@@ -762,7 +799,7 @@ function Pager(props: {
       <div className="below" style={{ height: textTop }}>
         <div ref={noteBox} className="explain" data-on={note.on} aria-live="polite">
           <div className="explain-text">
-            {shown ? <PartText part={shown} /> : <NoteText nozul={note.item?.nozul} text={note.item?.text ?? ''} />}
+            {shown ? <PartText part={shown} /> : note.grammar ? <GrammarText items={note.grammar} /> : <NoteText nozul={note.item?.nozul} text={note.item?.text ?? ''} />}
           </div>
           {related && (
             // همین‌جا هم می‌آید تا بدون تمام‌صفحه کردن معلوم باشد آیهٔ مرتبطی هست.
@@ -793,9 +830,10 @@ function Pager(props: {
         </div>
       </div>
       {/* با آمدن توضیح یا سیاق، پایین صفحه مال آن است. */}
-      <p ref={pageBox} className={note.on || (showHints && hintsLow) ? 'mushaf-page off' : 'mushaf-page'} aria-hidden={note.on}>
+      <div ref={pageBox}className={note.on || (showHints && hintsLow) ? 'mushaf-page off' : 'mushaf-page'} aria-hidden={note.on}>
         {!onTitle && mushafPageLabel(surah, page.ayah, page.to)}
-      </p>
+        <VoicePicker shown={showVoice && !note.on} onReciter={sound.changeReciter} onTranslation={sound.changeTranslation} />
+      </div>
       {waiting !== 0 && (
         <p className="waiting" role="status">
           {failed.includes(surahToward(waiting))
@@ -833,7 +871,7 @@ function Pager(props: {
         type="button"
         className="listen"
         data-state={sound.state}
-        aria-label={playing ? 'قطع صدا' : 'پخش آیه‌ها و ترجمه'}
+        aria-label={playing ? 'قطع صدا' : translationOn() ? 'پخش آیه‌ها و ترجمه' : 'پخش آیه‌ها'}
         onClick={sound.toggle}
       >
         <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
@@ -871,6 +909,8 @@ function Pager(props: {
                 )
               })}
             </div>
+          ) : note.grammar ? (
+            <GrammarText items={note.grammar} />
           ) : (
             <>
               {note.preview && related ? (
@@ -960,6 +1000,19 @@ function PartText({ part }: { part: Part }) {
       <p>{part.text}</p>
     </>
   )
+}
+
+/** ریشه، ساختار یا نکتهٔ نحوی کلمه‌ها */
+function GrammarText({ items }: { items: Grammar[] }) {
+  return items.map(({ phrase, root, text }) => (
+    <Fragment key={phrase}>
+      <p className="grammar-head">
+        <b lang="ar">{phrase}</b>
+        {root && <span> ریشه: {root}</span>}
+      </p>
+      <p>{text}</p>
+    </Fragment>
+  ))
 }
 
 /**

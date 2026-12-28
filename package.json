@@ -10,6 +10,7 @@
     "gloss": "node scripts/glosses.mjs",
     "search": "node scripts/search.mjs",
     "explain": "node scripts/explain.mjs",
+    "words": "node scripts/words.mjs",
     "about": "node scripts/about.mjs",
     "build": "node scripts/search.mjs && tsc --noEmit && vite build",
     "preview": "vite preview"

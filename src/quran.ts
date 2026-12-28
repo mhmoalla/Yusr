@@ -20,12 +20,21 @@ export interface Note {
   /** شأن نزول: ماجرایی که آیه دربارهٔ آن نازل شده */
   nozul?: string
 }
+/** ریشه، ساختار یا نکتهٔ نحوی یک کلمه؛ از کلمهٔ from تا to. */
+export interface WordNote {
+  from: number
+  to: number
+  /** خالی یعنی فقط نکته دارد */
+  root: string
+  text: string
+}
 export interface Ayah {
   n: number
   end: string
   words: Word[]
   meaning?: string
   notes?: Note[]
+  grammar?: WordNote[]
 }
 /** یک بخش از سوره: چند آیهٔ پشت سر هم که یک حرف می‌زنند. سیاق آیه‌ها از همین‌ها معلوم می‌شود. */
 export interface Part {
@@ -82,6 +91,9 @@ type RawNote = [n: number, from: number, to: number, text: string, nozul: string
 const notes = import.meta.glob<RawNote[]>('./data/explain-*.json', {
   import: 'default',
 })
+/** at: [آیه، از کلمهٔ، تا کلمهٔ، شمارهٔ متن در notes] */
+type RawWordNotes = { notes: [root: string, text: string][]; at: [n: number, from: number, to: number, note: number][] }
+const grammars = import.meta.glob<RawWordNotes>('./data/words-*.json', { import: 'default' })
 // فعلاً فقط بعضی سوره‌ها صفحهٔ «دربارهٔ سوره» دارند.
 const abouts = import.meta.glob<
   Omit<About, 'parts' | 'sections'> & {
@@ -145,9 +157,10 @@ export async function loadAbout(surah: number): Promise<About | undefined> {
 }
 
 export async function loadSurah(surah: number): Promise<Surah> {
-  const [ayahs, list, about, sentences] = await Promise.all([
+  const [ayahs, list, grammar, about, sentences] = await Promise.all([
     files[`./data/surah-${surah}.json`](),
     notes[`./data/explain-${surah}.json`]?.().catch(() => undefined),
+    grammars[`./data/words-${surah}.json`]?.().catch(() => undefined),
     loadAbout(surah).catch(() => undefined),
     meanings[`./meanings/${surah}.json`]().catch(() => undefined),
     loadQuranFont(),
@@ -159,6 +172,8 @@ export async function loadSurah(surah: number): Promise<Surah> {
       meaning: sentences?.[ayah.n - 1],
       notes: list?.filter((n) => n[0] === ayah.n)
         .map(([, from, to, text, nozul, source, related]) => ({ from, to, text, nozul, source, related })),
+      grammar: grammar?.at.filter((w) => w[0] === ayah.n)
+        .map(([, from, to, i]) => ({ from, to, root: grammar.notes[i][0], text: grammar.notes[i][1] })),
     })),
   }
 }

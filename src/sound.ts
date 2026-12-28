@@ -1,26 +1,36 @@
 import { useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { fa, surahs } from './quran'
+import { currentReciter, translationOn } from './voices'
 
-/** اول خود آیه با صدای سعد الغامدی، بعد ترجمهٔ مکارم با صدای کبیری */
-const RECITER = 'Ghamadi_40kbps'
-const VOICES = [RECITER, 'translations/Makarem_Kabiri_16Kbps']
+/** ترجمهٔ مکارم با صدای کبیری؛ بعد از تلاوت هر آیه */
+const TRANSLATION = 'translations/Makarem_Kabiri_16Kbps'
+
+interface Clip {
+  ayah: number
+  translation: boolean
+  url: string
+}
 
 const three = (n: number) => String(n).padStart(3, '0')
 const file = (voice: string, surah: number, ayah: number) =>
   `https://everyayah.com/data/${voice}/${three(surah)}${three(ayah)}.mp3`
 
 /** صداهای یک صفحه به ترتیب. صفحهٔ عنوان سوره (آیهٔ صفر) «بسم الله» دارد، جز حمد که آیهٔ اول خودش است و توبه. */
-function filesOf(surah: number, from: number, to: number) {
-  if (!from) return surah === 1 || surah === 9 ? [] : [file(RECITER, 1, 1)]
-  const list: string[] = []
-  for (let n = from; n <= to; n++) for (const v of VOICES) list.push(file(v, surah, n))
+function clipsOf(surah: number, from: number, to: number): Clip[] {
+  const reciter = currentReciter().id
+  if (!from) return surah === 1 || surah === 9 ? [] : [{ ayah: 0, translation: false, url: file(reciter, 1, 1) }]
+  const list: Clip[] = []
+  for (let n = from; n <= to; n++) {
+    list.push({ ayah: n, translation: false, url: file(reciter, surah, n) })
+    if (translationOn()) list.push({ ayah: n, translation: true, url: file(TRANSLATION, surah, n) })
+  }
   return list
 }
 
 /** اولین صدای صفحهٔ بعد، تا میان دو صفحه مکث نیفتد */
-const fileAfter = (surah: number, to: number): string | undefined =>
-  to < surahs[surah - 1].ayahs ? file(RECITER, surah, to + 1) : filesOf(surah + 1, 0, 0)[0]
+const clipAfter = (surah: number, to: number): Clip | undefined =>
+  to < surahs[surah - 1].ayahs ? clipsOf(surah, to + 1, to + 1)[0] : surahs[surah] && clipsOf(surah + 1, 0, 0)[0]
 
 /** مکث روی صفحهٔ عنوانی که «بسم الله» ندارد */
 const TITLE_PAUSE = 1500
@@ -44,6 +54,9 @@ export function useSound(surah: number, from: number, to: number, turn: RefObjec
   const timer = useRef(0)
   /** صفحه را خود پخش ورق زده است، نه خواننده */
   const carry = useRef(false)
+  /** صدایی که الان پخش می‌شود و صداهای بعدی همین صفحه */
+  const now = useRef<Clip | null>(null)
+  const rest = useRef<Clip[]>([])
 
   const end = (then: 'off' | 'failed') => {
     const el = player.current
@@ -68,39 +81,52 @@ export function useSound(surah: number, from: number, to: number, turn: RefObjec
     else end(result === 'over' ? 'off' : 'failed')
   }
 
+  /** صدای بعدی همراه صدای فعلی دانلود می‌شود تا میانشان مکثی نباشد. */
+  const preload = () => {
+    const following = rest.current[0] ?? clipAfter(surah, to)
+    if (following) ahead.current!.src = following.url
+  }
+
+  const next = () => {
+    const el = player.current
+    if (!el) return
+    clearTimeout(timer.current)
+    const clip = rest.current.shift()
+    if (!clip) return turnPage()
+    now.current = clip
+    preload()
+    setState('loading')
+    el.src = clip.url
+    // با عوض کردن قاری، صدای نیمه‌بارشده رها می‌شود؛ آن خطا نیست.
+    el.play().catch(() => {
+      if (player.current === el && now.current === clip) end('failed')
+    })
+  }
+
   /** پخش همین صفحه با پخش‌کنندهٔ فعلی */
   const playPage = () => {
     const el = player.current!
-    const urls = filesOf(surah, from, to)
-    const fail = () => {
-      if (player.current === el) end('failed')
-    }
-    const next = () => {
-      if (player.current !== el) return
-      const url = urls.shift()
-      if (!url) return turnPage()
-      // صدای بعدی همراه صدای فعلی دانلود می‌شود تا میانشان مکثی نباشد.
-      const following = urls[0] ?? fileAfter(surah, to)
-      if (following) ahead.current!.src = following
-      setState('loading')
-      el.src = url
-      el.play().catch(fail)
-    }
+    now.current = null
+    rest.current = clipsOf(surah, from, to)
     el.onplaying = () => {
       if (player.current === el) setState('on')
     }
     // تماس تلفنی یا صفحهٔ قفل صدا را نگه داشته است؛ با لمس بلندگو از همان‌جا ادامه می‌یابد.
     el.onpause = () => {
-      if (player.current === el && !el.ended) setState('off')
+      if (player.current === el && el.paused && !el.ended) setState('off')
     }
-    el.onended = next
-    el.onerror = fail
+    el.onended = () => {
+      if (player.current === el) next()
+    }
+    el.onerror = () => {
+      if (player.current === el) end('failed')
+    }
     if ('mediaSession' in navigator)
       navigator.mediaSession.metadata = new MediaMetadata({
         title: from ? `${surahs[surah - 1].name}، آیهٔ ${fa(from)}` : surahs[surah - 1].name,
         artist: 'قرآن یُسر',
       })
-    if (urls.length) next()
+    if (rest.current.length) next()
     else timer.current = window.setTimeout(turnPage, TITLE_PAUSE)
   }
 
@@ -127,5 +153,24 @@ export function useSound(surah: number, from: number, to: number, turn: RefObjec
     playPage()
   }
 
-  return { state, toggle }
+  /** قاری عوض شد: همان آیه با صدای تازه از اول. */
+  const changeReciter = () => {
+    if (state === 'failed') return toggle()
+    if (!player.current || !now.current) return
+    rest.current = clipsOf(surah, now.current.ayah, to)
+    next()
+  }
+
+  /** ترجمهٔ صوتی روشن یا خاموش شد: تلاوت قطع نمی‌شود، ولی ترجمه‌ای که دارد پخش می‌شود همان لحظه رد می‌شود. */
+  const changeTranslation = () => {
+    if (state === 'failed') return toggle()
+    const el = player.current
+    const clip = now.current
+    if (!el || !clip) return
+    rest.current = clipsOf(surah, clip.ayah, to).filter((c) => c.ayah > clip.ayah || (c.translation && !clip.translation))
+    if (el.ended || (clip.translation && !translationOn())) next()
+    else preload()
+  }
+
+  return { state, toggle, changeReciter, changeTranslation }
 }
