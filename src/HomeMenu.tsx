@@ -1,9 +1,11 @@
 import { useRef, useState } from 'react'
 import { installLabel, useCanInstall } from './InstallOffer'
+import { hasStats } from './stats'
 
-/** منوی گوشهٔ بالا سمت راست صفحهٔ اول: آیه‌های نشان‌شده، راهنما، آخرین تغییرات و تا وقتی نصب نشده، نصب. */
-export function HomeMenu({ onMarks, onGuide, onChanges, onInstall }: {
+/** منوی گوشهٔ بالا سمت راست صفحهٔ اول: آیه‌های نشان‌شده، رتبه‌بندی، راهنما، آخرین تغییرات و تا وقتی نصب نشده، نصب. */
+export function HomeMenu({ onMarks, onRanking, onGuide, onChanges, onInstall }: {
   onMarks: () => void
+  onRanking: () => void
   onGuide: () => void
   onChanges: () => void
   onInstall: () => void
@@ -35,6 +37,14 @@ export function HomeMenu({ onMarks, onGuide, onChanges, onInstall }: {
               </svg>
               نشان‌شده
             </button>
+            {hasStats && (
+              <button type="button" className="theme" onClick={onRanking}>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M4 19.5v-6h5.3v6M9.3 19.5v-13h5.4v13M14.7 19.5V11H20v8.5M3 19.5h18" />
+                </svg>
+                رتبه‌بندی
+              </button>
+            )}
             <button type="button" className="theme" onClick={onGuide}>
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <circle cx="12" cy="12" r="8.5" />

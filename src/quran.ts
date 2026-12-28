@@ -105,6 +105,18 @@ const juzAt = (surah: number, ayah: number) => countUntil(JUZ_START, surah, ayah
 /** صفحه‌ای از مصحف ۶۰۴ صفحه‌ای مدینه که این آیه در آن است */
 export const mushafPage = (surah: number, ayah: number) => countUntil(pages, surah, ayah)
 
+/** چندمین آیهٔ کل قرآن */
+const ayahsBefore: number[] = []
+surahs.reduce((sum, s) => (ayahsBefore.push(sum), sum + s.ayahs), 0)
+const nthAyah = ([surah, ayah]: number[]) => ayahsBefore[surah - 1] + ayah
+
+/** سهم این آیه از صفحهٔ مصحف: در صفحه‌ای با ۵ آیه، یک‌پنجم. جمع آیه‌های هر صفحه یک می‌شود. */
+export function pageShare(surah: number, ayah: number) {
+  const page = mushafPage(surah, ayah)
+  const end = pages[page] ? nthAyah(pages[page]) : nthAyah([114, surahs[113].ayahs]) + 1
+  return 1 / (end - nthAyah(pages[page - 1]))
+}
+
 /** «صفحهٔ ۴۲»، «صفحهٔ ۵۹۹ و ۶۰۰»: جای این آیه‌ها در مصحف */
 export function mushafPageLabel(surah: number, from: number, to: number) {
   const first = mushafPage(surah, from)

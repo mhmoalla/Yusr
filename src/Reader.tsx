@@ -9,6 +9,7 @@ import { hasBasmala, metricsFor, paginate, type Metrics, type Page, type Token }
 import { NoteText } from './NoteText'
 import { fa, hasAbout, loadSurah, mushafPageLabel, rangeLabel, surahs, type Ayah, type Note, type Part, type RelatedVerse, type Surah } from './quran'
 import { useSound, type Turn } from './sound'
+import { countRead } from './stats'
 import { SurahFacts } from './SurahFacts'
 import { textScale } from './textSize'
 import { syncBrowserBar } from './themes'
@@ -48,6 +49,12 @@ type Gesture = {
   outside: boolean
   trail: { x: number; t: number }[]
 }
+
+/**
+ * صفحه‌ای که کمتر از این جلوی چشم بماند، برای رتبه‌بندی خوانده حساب نمی‌شود (stats.ts)؛
+ * کمتر از زمان تندخوانی است تا فقط ورق زدنِ بی‌خواندن کنار برود.
+ */
+const readTime = (page: Page) => Math.min(3000, page.lines.flat().length * 250)
 
 const learned = (key: string) => {
   try {
@@ -223,6 +230,12 @@ function Pager(props: {
     history.replaceState({ ...history.state, word: pos.word }, '', `#/${surah}/${pos.ayah}`)
   }, [surah, pos.ayah, pos.word])
 
+  /** این صفحه از کی جلوی خواننده است */
+  const shownAt = useRef(0)
+  useEffect(() => {
+    shownAt.current = Date.now()
+  }, [pos])
+
   const readOffset = () => new DOMMatrixReadOnly(getComputedStyle(track.current!).transform).m41
   const moveTrack = (x: number, ms = 0) => {
     const el = track.current!
@@ -230,7 +243,11 @@ function Pager(props: {
     el.style.transform = `translate3d(${x}px, 0, 0)`
   }
 
-  const settle = (delta: number, speed = 0) => {
+  /** bySound: پخش صدا ورق زده است، نه خواننده */
+  const settle = (delta: number, speed = 0, bySound = false) => {
+    // آیهٔ چندصفحه‌ای با گذشتن از صفحهٔ آخرش خوانده شده است.
+    if (delta && !bySound && !onTitle && page.part === page.parts - 1 && Date.now() - shownAt.current >= readTime(page))
+      countRead(surah, page.ayah, page.to)
     const next = near(page, delta)
     let from = readOffset()
     if (delta && !next && onTitle && surahs[surahToward(delta) - 1]) {
@@ -266,7 +283,7 @@ function Pager(props: {
     // صدا مال همهٔ آیه است؛ پس از هر صفحهٔ آیهٔ بلند که باشیم، نوبت آیهٔ بعد است.
     const steps = page.parts - page.part
     if (near(page, steps)) {
-      settle(steps)
+      settle(steps, 0, true)
       return 'turned'
     }
     if (!onTitle) return 'over'
