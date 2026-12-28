@@ -1,7 +1,7 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { FocusEvent, PointerEvent, ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { ChartLinks, ChartTree } from './ChartTree'
+import { ChartDialog, ChartLinks } from './ChartDialog'
 import { GoTo } from './GoTo'
 import { hintsLeft, learnHint } from './hints'
 import { lastPlaces, rememberPlace } from './lastRead'
@@ -932,7 +932,7 @@ function Pager(props: {
         <LongMeaning title={`${surahName}، ${rangeLabel(gloss)}`} text={gloss.text} onClose={closeShown} />
       )}
       {chart && (
-        <ChartTree
+        <ChartDialog
           mark={chart}
           at={note.item && held.current[0] ? [surah, Number(held.current[0].dataset.ayah)] : [surah, startAyah]}
           onOpen={(s, ayah, word, mark) => onJump(s, ayah, word, mark)}

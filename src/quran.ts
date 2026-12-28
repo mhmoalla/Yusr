@@ -22,24 +22,22 @@ export interface Note {
   /** نمودارهای موضوعی که این عبارت در آن‌هاست؛ عبارتی که فقط نمودار دارد متنش خالی است. */
   charts?: ChartMark[]
 }
-/** جای یک عبارت در نمودار: path نشانی شاخه است، مثل «0-2» */
+/** جای یک عبارت در نمودار: path شمارهٔ بخش است و branch برچسب خود آیه */
 export interface ChartMark {
   id: string
   title: string
   path: string
   branch: string
 }
-/** یک آیه در نمودار؛ from اولین کلمهٔ عبارت و who صاحب ماجراست (در «نمونه‌ها») */
-export type ChartAyah = [surah: number, ayah: number, from: number, text: string, who?: string]
-export interface ChartBranch {
-  title: string
-  branches?: ChartBranch[]
-  ayahs?: ChartAyah[]
-}
-/** نمودار یک موضوع: شاخه‌ها و آیه‌هایشان (scripts/charts.json) */
+/**
+ * یک آیه در نمودار؛ from اولین کلمهٔ عبارت است، label برچسبش، مثل «خشم»، و action کاری که
+ * در آن موقعیت می‌شود، مثل «خویشتن‌داری».
+ */
+export type ChartAyah = [surah: number, ayah: number, from: number, text: string, label: string, action?: string]
+/** نمودار یک موضوع: بخش‌ها و آیه‌هایشان (scripts/charts.json)؛ همهٔ نمودارها همین یک ساختار را دارند. */
 export interface Chart {
   title: string
-  branches: ChartBranch[]
+  branches: { title: string; ayahs: ChartAyah[] }[]
 }
 /** ریشه، ساختار یا نکتهٔ نحوی یک کلمه؛ از کلمهٔ from تا to. */
 export interface WordNote {

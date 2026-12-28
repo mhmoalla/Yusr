@@ -1,14 +1,18 @@
 // scripts/charts.json را می‌سنجد و برای برنامه آماده می‌کند: npm run charts
 //
-// هر نمودار چند شاخه دارد و هر شاخه یا زیرشاخه (branches) دارد یا آیه (ayahs).
+// همهٔ نمودارها یک ساختار دارند: موضوع، چند بخش (branches) و در هر بخش چند آیه (ayahs).
+// name برچسب یک‌خطی آیه است و do، اگر باشد، کاری که در آن موقعیت می‌شود: «خشم: خویشتن‌داری».
 // آیه با متن عربی عبارت (ar) به کلمه‌ها وصل است و text تکه‌ای از معنی همان آیه در src/meanings است.
+// نموداری که draft دارد مثل بقیه سنجیده می‌شود، ولی به برنامه نمی‌رود.
 // اگر عبارتی پیدا نشود، text عین معنی نباشد یا با توضیحی نصفه روی هم بیفتد، چیزی ساخته نمی‌شود.
 import { readFile, writeFile } from 'node:fs/promises'
 import { bare } from './rules.mjs'
 
 const DATA = new URL('../src/data/', import.meta.url)
 const MAX_TITLE = 24
-const MAX_TEXT = 110 // دو سه خط در گوشی
+const MAX_AYAHS = 7
+const MAX_NAME = 20 // با do روی هم؛ برچسب باید یک خط بماند
+const MAX_TEXT = 140 // دو سه خط در گوشی
 
 const files = new Map()
 const read = (path) => {
@@ -17,10 +21,10 @@ const read = (path) => {
 }
 
 const problems = []
-/** سوره ← [آیه، از کلمهٔ، تا کلمهٔ، شناسهٔ نمودار، نام نمودار، نشانی شاخه، نام شاخه] */
+/** سوره ← [آیه، از کلمهٔ، تا کلمهٔ، شناسهٔ نمودار، نام نمودار، شمارهٔ بخش، برچسب آیه] */
 const marks = {}
 
-async function ayahOf({ at, ar, who, text, src }, chart, path, branch) {
+async function ayahOf({ at, ar, name, do: action, text, src }, chart, path) {
   const [surah, n] = at.split(':').map(Number)
   const bad = (what) => problems.push(`${chart.title}، ${at} «${ar}»: ${what}`)
   const words = (await read(`surah-${surah}.json`))[n - 1]?.words
@@ -38,6 +42,8 @@ async function ayahOf({ at, ar, who, text, src }, chart, path, branch) {
   const meaning = (await read(`../meanings/${surah}.json`))[n - 1]
   const start = meaning.indexOf(text)
   if (start < 0) bad('text عین معنی آیه نیست')
+  const label = [name, action].filter(Boolean).join(': ')
+  if (!name || label.length > MAX_NAME) bad(`برچسب «${label}» خالی یا بلند است`)
   if (text.length > MAX_TEXT) bad(`${text.length} نویسه است، حداکثر ${MAX_TEXT}`)
   if (!/^(نمونه|المیزان) [۰-۹]+\/[۰-۹]+(، المیزان [۰-۹]+\/[۰-۹]+)?$/.test(src ?? '')) bad('منبع درست نیست')
   // یک عبارت یک نقطه‌چین و یک کشیدن دارد؛ توضیح و نمودارش باید روی همان کلمه‌ها باشند.
@@ -49,26 +55,19 @@ async function ayahOf({ at, ar, who, text, src }, chart, path, branch) {
     if (f !== from || t !== to) bad('با عبارت نمودار دیگری نصفه روی هم افتاده')
     else if (id === chart.id) bad('در همین نمودار دو بار آمده')
   }
-  list.push([n, from, to, chart.id, chart.title, path, branch])
+  list.push([n, from, to, chart.id, chart.title, path, label])
   // پرانتزی که وسطش بریده شده در نمودار بی‌معنی است.
   const shown = text.replace(/ \([^)]*$/, '').replace(/[،؛]$/, '')
   const cut = /[.!؟»]$/.test(shown) || start + text.length === meaning.length
-  return [surah, n, from, shown + (cut ? '' : '…'), ...(who ? [who] : [])]
+  return [surah, n, from, shown + (cut ? '' : '…'), name, ...(action ? [action] : [])]
 }
 
-async function branchOf(branch, chart, path, parents) {
-  const names = [...parents, branch.title]
-  const { title, branches, ayahs } = branch
+async function branchOf({ title, ayahs }, chart, path) {
   if (!title || title.length > MAX_TITLE) problems.push(`${chart.title}: عنوان «${title}» خالی یا بلند است`)
-  if (!branches === !ayahs || !(branches ?? ayahs).length) problems.push(`${names.join(' › ')}: باید یا شاخه داشته باشد یا آیه`)
-  const out = { title }
-  if (branches) {
-    out.branches = []
-    for (const [i, b] of branches.entries()) out.branches.push(await branchOf(b, chart, `${path}-${i}`, names))
-  } else {
-    out.ayahs = []
-    for (const a of ayahs) out.ayahs.push(await ayahOf(a, chart, path, title))
-  }
+  // بیشتر از این، نقشه در گوشی کوتاه جا نمی‌شود.
+  if (!ayahs?.length || ayahs.length > MAX_AYAHS) problems.push(`${chart.title} › ${title}: باید ۱ تا ${MAX_AYAHS} آیه داشته باشد`)
+  const out = { title, ayahs: [] }
+  for (const a of ayahs ?? []) out.ayahs.push(await ayahOf(a, chart, path))
   return out
 }
 
@@ -76,8 +75,9 @@ const out = []
 for (const chart of JSON.parse(await readFile(new URL('charts.json', import.meta.url), 'utf8'))) {
   if (!/^[a-z]+$/.test(chart.id)) problems.push(`${chart.title}: شناسه باید حروف کوچک لاتین باشد`)
   const branches = []
-  for (const [i, b] of chart.branches.entries()) branches.push(await branchOf(b, chart, String(i), []))
-  out.push([chart.id, { title: chart.title, branches }])
+  for (const [i, b] of chart.branches.entries()) branches.push(await branchOf(b, chart, String(i)))
+  if (!chart.draft) out.push([chart.id, { title: chart.title, branches }])
+  else for (const n in marks) if (!(marks[n] = marks[n].filter((m) => m[3] !== chart.id)).length) delete marks[n]
 }
 if (problems.length) {
   console.error(problems.join('\n'))

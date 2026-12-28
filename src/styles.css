@@ -1004,7 +1004,7 @@ button {
 .explain .grammar-head + p {
   margin-top: 0;
 }
-/* نمودار موضوعی: درختی که شاخه‌هایش باز و بسته می‌شوند. فقط بالا و پایین می‌رود، پس زوم لازم ندارد. */
+/* نمودار موضوعی: دیاگرام تمام صفحه را می‌گیرد و خودش جابه‌جا و زوم می‌شود (src/ChartDiagram.tsx). */
 .chart-place {
   color: var(--soft);
 }
@@ -1031,8 +1031,7 @@ button {
   padding: 0;
   border: none;
   outline: none;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  overflow: hidden;
   color: var(--ink);
   background: var(--bg);
 }
@@ -1041,15 +1040,13 @@ button {
 }
 .chart > div {
   position: relative;
-  max-width: 34rem;
-  margin-inline: auto;
-  padding: 0 1.25rem max(2.5rem, env(safe-area-inset-bottom));
+  height: 100%;
+  padding-inline: 1.25rem;
+  display: flex;
+  flex-direction: column;
 }
-/* برگشت همیشه جلوی دست است، حتی وسط شاخه‌ای بلند. */
 .chart-head {
-  position: sticky;
-  top: 0;
-  z-index: 1;
+  position: relative;
   min-height: 48px;
   margin-inline: -1.25rem;
   padding: max(0.5rem, env(safe-area-inset-top)) 3.75rem 0.5rem;
@@ -1062,83 +1059,204 @@ button {
   font-weight: 600;
   line-height: 1.6;
 }
-.chart-head p,
-.chart-foot {
+.chart-head p {
   color: var(--soft);
   font-size: 0.875rem;
 }
-.chart-foot {
-  margin-top: 2rem;
+.map {
+  --line: color-mix(in srgb, var(--ink) 55%, var(--bg));
+  --seen: color-mix(in srgb, var(--accent) 75%, var(--bg));
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin-inline: -1.25rem;
+  overflow: hidden;
+  overflow: clip;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+}
+.map:active {
+  cursor: grabbing;
+}
+.map-world,
+.map-world > * {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+.map-world {
+  transform-origin: 0 0;
+}
+.map-world > svg {
+  overflow: visible;
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 2;
+}
+.map-world > svg .open > :first-child,
+.map-world > svg .seen {
+  stroke: var(--accent);
+}
+/* خانه‌ها با حرکت از لبهٔ راستشان، یعنی از سمت مادرشان، بزرگ می‌شوند. */
+.map-root,
+.map-part,
+.map-node {
+  width: max-content;
+  transform-origin: 100% 50%;
+}
+.map-root {
+  z-index: 2;
+  min-width: 4.75rem;
+  padding: 1rem 0.75rem;
+  color: var(--bg);
+  font-size: 1.375rem;
+  font-weight: 700;
+  line-height: 1.6;
   text-align: center;
-  text-wrap: balance;
+  background: var(--accent);
+  border-radius: 3rem;
 }
-.chart ul {
-  list-style: none;
-  padding: 0;
+/* جای لمس کمی از خود خانه بزرگ‌تر است، چون نقشه معمولاً کوچک‌تر از اندازهٔ واقعی دیده می‌شود. */
+.map-part::after,
+.map-node::after {
+  content: '';
+  position: absolute;
+  inset: -6px 0;
 }
-.chart li ul {
-  margin-inline-start: 0.4375rem;
-  padding-inline-start: 0.75rem;
-  border-inline-start: 1px solid color-mix(in srgb, var(--ink) 28%, transparent);
-}
-.chart li button {
-  width: 100%;
-  text-align: start;
-}
-.chart-branch {
+.map-part {
+  z-index: 1;
   min-height: 48px;
+  padding: 0.375rem 0.625rem;
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  font-size: 1.125rem;
-}
-.chart li li .chart-branch {
   font-size: 1rem;
+  font-weight: 500;
+  background: var(--bg);
+  border: 2px solid var(--line);
+  border-radius: 1.5rem;
 }
-.chart-branch svg {
+.map-part svg {
   flex: none;
-  color: var(--soft);
-  transition: rotate 0.2s;
+  fill: none;
+  stroke: var(--soft);
+  stroke-width: 1.75;
 }
-.chart-branch[aria-expanded='true'] svg {
-  rotate: -90deg;
+.map-part .plus {
+  transform-origin: 8px 8px;
+  transition: scale 0.25s;
 }
-.chart-branch span {
-  flex: 1;
+.map-part[aria-expanded='true'] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg));
 }
-.chart-branch small {
-  color: var(--soft);
-  font-size: 0.875rem;
+.map-part[aria-expanded='true'] .plus {
+  scale: 1 0;
 }
-/* شاخه‌ای که همین آیه در آن است، حتی وقتی بسته است */
-.chart-branch.here span {
+.map-part.here {
   color: var(--accent);
   font-weight: 600;
 }
-.chart-ayah {
-  display: block;
-  margin-block: 0.125rem;
-  padding: 0.5rem 0.625rem;
-  line-height: 1.75;
-  text-wrap: pretty;
-  border-radius: 0.625rem;
+.map-node {
+  min-height: 44px;
+  padding: 0.375rem 0.5rem;
+  line-height: 1.5;
+  white-space: nowrap;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
 }
-.chart-ayah b {
+.map-node b {
+  font-size: 1rem;
+  font-weight: 500;
+}
+.map-node small {
+  color: var(--soft);
+  font-size: 0.9375rem;
+}
+/* آیه‌ای که خواننده باز کرده. روی زمینهٔ کرم رنگ کامل لازم است تا فرقش دیده شود. */
+[data-theme='cream'] .map {
+  --seen: var(--accent);
+}
+.map-node.seen {
+  border-color: var(--seen);
+}
+.map-part:active,
+.map-node:active {
+  background: color-mix(in srgb, var(--accent) 24%, var(--bg));
+}
+.map-node[aria-current] small {
+  color: var(--ink);
+}
+.map-node[aria-current] {
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg));
+}
+.map-node[aria-current] b {
+  color: var(--accent);
+  font-weight: 700;
+}
+.map-node[aria-expanded='true'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+/* آیهٔ شاخه؛ بیرون از زوم است تا نوشته‌اش همیشه خوانا باشد. */
+.map-card {
+  position: absolute;
+  z-index: 3;
+  inset-inline: 0;
+  bottom: 0;
+  max-width: 34rem;
+  margin-inline: auto;
+  cursor: auto;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg));
+  border-top: 1px solid var(--accent);
+  border-radius: 1rem 1rem 0 0;
+  animation: rise 0.28s ease-out;
+}
+@keyframes rise {
+  from {
+    transform: translateY(100%);
+  }
+}
+.map-card button {
+  position: relative;
+  width: 100%;
+  padding: 0.625rem 2.75rem max(0.875rem, env(safe-area-inset-bottom));
+  color: var(--ink);
+  line-height: 1.8;
+  text-align: center;
+  text-wrap: pretty;
+}
+.map-card button:active {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.map-card svg {
+  position: absolute;
+  inset-inline-end: 0.875rem;
+  top: calc(50% - 11px);
+  color: var(--accent);
+}
+.only-heard {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.map-card .map-at {
   display: block;
   color: var(--accent);
   font-size: 0.9375rem;
-  font-weight: 500;
+  font-weight: 600;
 }
-.chart-ayah b small {
+.map-card small {
   color: var(--soft);
   font-size: 0.875rem;
   font-weight: 400;
-}
-.chart-ayah[aria-current] {
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-}
-.chart-ayah:active {
-  background: color-mix(in srgb, var(--accent) 22%, transparent);
 }
 /* بخش سوره: عنوان، و کم‌رنگ‌تر کنارش این‌که کدام آیه‌هاست */
 .part-title {

@@ -4,7 +4,8 @@ export const reciters = [
   { id: 'Parhizgar_48kbps', name: 'پرهیزگار' },
   { id: 'Minshawy_Murattal_128kbps', name: 'منشاوی' },
   { id: 'Abdul_Basit_Murattal_64kbps', name: 'عبدالباسط' },
-  { id: 'Alafasy_64kbps', name: 'العفاسی' },
+  { id: 'Abdurrahmaan_As-Sudais_64kbps', name: 'سدیس' },
+  { id: 'Maher_AlMuaiqly_64kbps', name: 'ماهر المعیقلی' },
 ] as const
 
 export type Reciter = (typeof reciters)[number]
