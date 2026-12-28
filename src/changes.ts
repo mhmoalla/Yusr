@@ -12,6 +12,12 @@ export interface Change {
  */
 export const changes: { date: string; items: Change[] }[] = [
   {
+    date: '2026-12-29',
+    items: [
+      { text: 'اضافه شدن نمودار ۳۲ موضوع دیگر، مثل «توکل» و «قیامت»' },
+    ],
+  },
+  {
     date: '2026-12-28',
     items: [
       { text: 'سدیس و ماهر المعیقلی به‌جای العفاسی در فهرست قاری‌ها' },

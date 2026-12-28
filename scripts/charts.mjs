@@ -13,6 +13,7 @@ const MAX_TITLE = 24
 const MAX_AYAHS = 7
 const MAX_NAME = 20 // با do روی هم؛ برچسب باید یک خط بماند
 const MAX_TEXT = 140 // دو سه خط در گوشی
+const MAX_CHARTS = 2 // زیر توضیح یک عبارت؛ بیشتر از این دکمه‌ها جا نمی‌شوند
 
 const files = new Map()
 const read = (path) => {
@@ -55,11 +56,16 @@ async function ayahOf({ at, ar, name, do: action, text, src }, chart, path) {
     if (f !== from || t !== to) bad('با عبارت نمودار دیگری نصفه روی هم افتاده')
     else if (id === chart.id) bad('در همین نمودار دو بار آمده')
   }
+  if (list.filter((m) => m[0] === n && m[1] === from && m[2] === to).length >= MAX_CHARTS) bad(`در بیش از ${MAX_CHARTS} نمودار آمده؛ عبارت دیگری از آیه را بردار`)
   list.push([n, from, to, chart.id, chart.title, path, label])
   // پرانتزی که وسطش بریده شده در نمودار بی‌معنی است.
   const shown = text.replace(/ \([^)]*$/, '').replace(/[،؛]$/, '')
-  const cut = /[.!؟»]$/.test(shown) || start + text.length === meaning.length
-  return [surah, n, from, shown + (cut ? '' : '…'), name, ...(action ? [action] : [])]
+  const done = /[.!؟»]$/.test(shown) || start + text.length === meaning.length
+  // نقل‌قولی که آخرش بریده شده بسته می‌شود؛ آن که اولش بریده شده باید از جای دیگری شروع شود.
+  const quotes = shown.split('«').length - shown.split('»').length
+  if (quotes < 0) bad('گیومه نصفه است')
+  const end = (done ? '' : '…') + '»'.repeat(Math.max(quotes, 0))
+  return [surah, n, from, shown + end, name, ...(action ? [action] : [])]
 }
 
 async function branchOf({ title, ayahs }, chart, path) {
