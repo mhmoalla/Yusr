@@ -132,7 +132,28 @@ async function send(stats: boolean): Promise<Answer> {
   return answer
 }
 
-export const loadStats = () => send(true)
+const LAST = 'last-stats'
+
+/** آماری که امروز آخرین بار آمده؛ جواب سرور چند ثانیه طول می‌کشد و تا برسد همین دیده می‌شود. */
+export function lastStats(): Answer | undefined {
+  try {
+    const answer: Answer | null = JSON.parse(localStorage.getItem(LAST) ?? 'null')
+    // در آمار دیروز، «امروز» و «این هفته» دیگر درست نیست.
+    if (answer?.stats.chart.at(-1)?.[0] === dayBefore(0)) return answer
+  } catch {
+    // دادهٔ خراب یا حالت خصوصی مرورگر
+  }
+}
+
+export async function loadStats() {
+  const answer = await send(true)
+  try {
+    localStorage.setItem(LAST, JSON.stringify(answer))
+  } catch {
+    // دفعهٔ بعد فقط کمی دیرتر می‌آید
+  }
+  return answer
+}
 
 /** هنگام باز شدن برنامه: مراجعهٔ امروز ثبت می‌شود و خواندن‌ها موقع بیرون رفتن فرستاده می‌شوند. */
 export function startStats() {

@@ -55,3 +55,4 @@
 .ranking-axis {display: flex;justify-content: space-between;color: var(--soft);font-size: 0.8125rem}
 .ranking-share {margin-block: 0.5rem 1.5rem}
 .ranking-note {color: var(--soft);font-size: 0.875rem;line-height: 1.9;text-wrap: pretty}
+.ranking-old {margin-bottom: 0.5rem;text-align: center;color: var(--soft);font-size: 0.875rem}

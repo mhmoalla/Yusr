@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
 import { fa } from './quran'
-import { loadStats, type Answer, type Row } from './stats'
+import { lastStats, loadStats, type Answer, type Row } from './stats'
 import { syncBrowserBar } from './themes'
 import './guide.css'
 import './ranking.css'
@@ -20,13 +20,21 @@ const periods = [
 
 /** رتبه‌بندی بی‌نام خوانندگان. همین صفحه لینک عمومی آمار هم هست: «#/ranking» */
 export function Ranking({ onClose }: { onClose: () => void }) {
-  const [answer, setAnswer] = useState<Answer>()
+  const [answer, setAnswer] = useState(lastStats)
   const [failed, setFailed] = useState(false)
+  /** آنچه دیده می‌شود مال دفعهٔ قبل است */
+  const [old, setOld] = useState(true)
   const [period, setPeriod] = useState<'week' | 'all'>('week')
 
   const load = useCallback(() => {
     setFailed(false)
-    loadStats().then(setAnswer, () => setFailed(true))
+    loadStats().then(
+      (fresh) => {
+        setAnswer(fresh)
+        setOld(false)
+      },
+      () => setFailed(true),
+    )
   }, [])
   useEffect(load, [load])
   useEffect(syncBrowserBar, [])
@@ -63,6 +71,11 @@ export function Ranking({ onClose }: { onClose: () => void }) {
               </button>
             ))}
           </div>
+          {old && (
+            <p className="ranking-old" role="status">
+              {failed ? 'آمار تازه نیامد؛ این مال دفعهٔ قبل است.' : 'آمار دارد تازه می‌شود…'}
+            </p>
+          )}
           <Mine me={answer.me} period={period} />
           <Top rows={answer.stats[period]} me={answer.me} period={period} />
           {answer.stats.champion && (
