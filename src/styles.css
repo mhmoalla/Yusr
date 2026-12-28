@@ -281,6 +281,36 @@ button {
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
+.touch-sound {
+  margin-top: 0.375rem;
+  border-top: 1px solid var(--rule);
+}
+.switch {
+  margin-inline-start: auto;
+  width: 36px;
+  height: 20px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--soft);
+  transition: background 0.2s;
+}
+.switch::before {
+  content: '';
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--bg);
+  transition: translate 0.2s;
+}
+[aria-checked='true'] > .switch {
+  background: var(--accent);
+}
+/* راست‌به‌چپ: روشن یعنی سمت چپ */
+[aria-checked='true'] > .switch::before {
+  translate: -16px;
+}
+
 .home-menu .themes {
   inset-inline: 11px auto;
 }

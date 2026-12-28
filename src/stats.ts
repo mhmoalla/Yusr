@@ -136,6 +136,8 @@ async function send(stats: boolean): Promise<Answer> {
       }),
       // با بسته شدن برنامه هم فرستاده شود.
       keepalive: !stats,
+      // اینترنت نیمه‌قطع نباید کاربر را بی‌پایان منتظر بگذارد.
+      signal: stats ? AbortSignal.timeout?.(25_000) : undefined,
     },
   )
   const answer = await response.json()
@@ -160,21 +162,38 @@ export function lastStats(): Answer | undefined {
   }
 }
 
-export async function loadStats() {
-  const answer = await send(true)
-  try {
-    localStorage.setItem(LAST, JSON.stringify(answer))
-  } catch {
-    // دفعهٔ بعد فقط کمی دیرتر می‌آید
+let loadedAt = 0
+/** کمتر از یک دقیقه پیش آمده و بعدش چیزی خوانده نشده است؛ انتظار دوباره لازم نیست. */
+export const isFresh = () => Date.now() - loadedAt < 60_000 && !unsent(read()).length && !!lastStats()
+
+let running: { days: string; answer: Promise<Answer> } | undefined
+/** اگر همین درخواست در راه است (مثلاً از لحظهٔ باز شدن برنامه)، منتظر همان می‌ماند. */
+export function loadStats() {
+  const days = JSON.stringify(unsent(read()))
+  if (running?.days === days) return running.answer
+  const answer = send(true).then((fresh) => {
+    loadedAt = Date.now()
+    try {
+      localStorage.setItem(LAST, JSON.stringify(fresh))
+    } catch {
+      // دفعهٔ بعد فقط کمی دیرتر می‌آید
+    }
+    return fresh
+  })
+  const mine = (running = { days, answer })
+  const done = () => {
+    if (running === mine) running = undefined
   }
+  answer.then(done, done)
   return answer
 }
 
 /** هنگام باز شدن برنامه: مراجعهٔ امروز ثبت می‌شود و خواندن‌ها موقع بیرون رفتن فرستاده می‌شوند. */
 export function startStats() {
   if (!hasStats) return
-  const sync = () => {
-    if (navigator.onLine && unsent(read()).length) send(false).catch(() => {})
+  // موقع باز شدن، آمار هم گرفته و نگه داشته می‌شود تا صفحهٔ رتبه‌ها از همان اول پر باشد.
+  const sync = (stats = false) => {
+    if (navigator.onLine && unsent(read()).length) (stats ? loadStats() : send(false)).catch(() => {})
   }
   const visit = () => {
     // مرورگر داخل تلگرام و ایتا معمولاً همان لحظه جایش را به مرورگر اصلی می‌دهد؛ یک نفر دو بار شمرده نشود.
@@ -187,10 +206,10 @@ export function startStats() {
             delete saved.sent[day]
           }
       })
-    sync()
+    sync(true)
   }
   visit()
-  addEventListener('online', sync)
+  addEventListener('online', () => sync())
   // برنامهٔ نصب‌شده روزها در پس‌زمینه باز می‌ماند؛ برگشتن به آن در روز تازه هم یک مراجعه است.
   document.addEventListener('visibilitychange', () => (document.hidden ? sync() : visit()))
 }

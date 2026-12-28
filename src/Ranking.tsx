@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
+import { Arch } from './Arch'
 import { lastPlaces } from './lastRead'
 import { fa } from './quran'
-import { lastStats, loadStats, todayAyahs, weekRead, type Answer, type Place, type Row } from './stats'
+import { Icon, Medal, Rehal } from './RankingArt'
+import { isFresh, lastStats, loadStats, todayAyahs, weekRead, type Answer, type Place, type Row } from './stats'
 import { syncBrowserBar } from './themes'
 import './guide.css'
 import './ranking.css'
@@ -11,6 +13,7 @@ const dayTime = (day: number) => Date.UTC(Math.floor(day / 10000), (Math.floor(d
 const dayLabel = (day: number) => dayName.format(dayTime(day))
 
 const ORDINALS = ['اول', 'دوم', 'سوم', 'چهارم', 'پنجم', 'ششم', 'هفتم', 'هشتم', 'نهم', 'دهم']
+const rankName = (rank: number) => `رتبهٔ ${ORDINALS[rank - 1] ?? fa(rank)}`
 const rankLabel = (rank: number) => (ORDINALS[rank - 1] ? `نفر ${ORDINALS[rank - 1]}` : `رتبهٔ ${fa(rank)}`)
 
 /** در جمله «یک آیه» روان‌تر از «۱ آیه» است؛ در فهرست، رقم می‌آید. */
@@ -29,7 +32,9 @@ const BLESSING = 'خدا قبول کند.'
  */
 export function Ranking({ onRead, onClose }: { onRead: (surah: number, ayah: number) => void; onClose: () => void }) {
   const [answer, setAnswer] = useState(lastStats)
-  const [state, setState] = useState<'wait' | 'fresh' | 'failed'>('wait')
+  const [state, setState] = useState<'wait' | 'fresh' | 'failed'>(() => (isFresh() ? 'fresh' : 'wait'))
+  /** چند لحظه پس از رسیدن جواب، تا معلوم شود انتظار تمام شده است */
+  const [arrived, setArrived] = useState(false)
 
   const load = useCallback(() => {
     setState('wait')
@@ -41,7 +46,15 @@ export function Ranking({ onRead, onClose }: { onRead: (surah: number, ayah: num
       () => setState('failed'),
     )
   }, [])
-  useEffect(load, [load])
+  useEffect(() => {
+    if (!isFresh()) load()
+  }, [load])
+  useEffect(() => {
+    if (state !== 'fresh') return
+    setArrived(true)
+    const timer = setTimeout(() => setArrived(false), 2500)
+    return () => clearTimeout(timer)
+  }, [state])
   useEffect(syncBrowserBar, [])
   useLayoutEffect(() => {
     scrollTo(0, 0)
@@ -59,34 +72,47 @@ export function Ranking({ onRead, onClose }: { onRead: (surah: number, ayah: num
   const again = <button type="button" className="ranking-again" onClick={load}>دوباره</button>
 
   return (
-    <main className="guide ranking">
-      <header>
+    <main className="guide ranking" aria-busy={state === 'wait'}>
+      <Arch />
+      <header className="ranking-head">
         <button type="button" onClick={onClose} aria-label="بازگشت به فهرست">
           <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"/></svg>
         </button>
-        <h1>رتبه‌بندی قرآن‌خوانی</h1>
+        <h1>رتبهٔ هفتگی</h1>
       </header>
+      {/* جواب سرور ۳ تا ۵ ثانیه طول می‌کشد؛ همین‌جا گفته می‌شود که باید صبر کرد و کی تمام شد. */}
       <p className="ranking-when" role="status">
-        {stats?.top && state === 'wait' ? 'رتبه‌ها دارد تازه می‌شود…'
-          : stats?.top && state === 'failed' ? <>رتبه‌های تازه نیامد؛ این‌ها مال دفعهٔ قبل است. {again}</>
-          : newcomer && readers >= CROWD ? `این هفته ${fa(readers)} نفر قرآن خوانده‌اند`
-          : (!stats || stats.top) && 'این هفته، از شنبه تا امروز'}
+        {state === 'wait' ? <><Spinner />صبر کن، رتبه‌ها دارد به‌روز می‌شود…</>
+          : arrived && stats?.top ? <><svg className="ranking-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>رتبه‌ها به‌روز شد</>
+          : stats?.top && state === 'failed' ? <span>رتبه‌های تازه نیامد؛ این‌ها مال دفعهٔ قبل است. {again}</span>
+          : (!stats || stats.top) && <span className="ranking-week">{newcomer && readers >= CROWD ? `این هفته ${fa(readers)} نفر قرآن خوانده‌اند` : 'این هفته، از شنبه تا امروز'}</span>}
       </p>
 
+      {!stats && state === 'wait' && (
+        <ol className="ranking-top" aria-hidden="true">
+          {[1, 2, 3, 4, 5].map((n) => <li key={n} className="ghost"><Medal rank={n} /><div><p><i /><i /></p><span className="ranking-bar" /></div></li>)}
+        </ol>
+      )}
+      {!stats && state === 'failed' && <p className="ranking-none">رتبه‌ها نیامد. اینترنت را بررسی کن. {again}</p>}
+      {stats && !stats.top && <p className="ranking-none">رتبه‌ها به‌زودی اینجا می‌آید.</p>}
+      {stats?.top && (stats.top.length > 0 || behind) && (
+        <Top rows={stats.top} mine={mine} wait={state === 'wait'}
+          pending={behind ? { ayahs: week!.ayahs, before: answer?.me?.ayah?.rank } : undefined} />
+      )}
       <section className="ranking-card">
-        <div>
-          <h2>{card.big}</h2>
-          {card.lines.map((line) => <p key={line}>{line}</p>)}
+        <div className="ranking-mine">
+          <div>
+            <h2>{card.big}</h2>
+            {card.lines.map((line) => <p key={line}>{line}</p>)}
+          </div>
+          <Rehal />
         </div>
         <button type="button" onClick={() => (place ? onRead(place.surah, place.ayah) : onRead(1, 1))}>
+          <Icon name="book" />
           {place ? 'ادامهٔ خواندن' : 'شروع خواندن'}
         </button>
       </section>
 
-      {!stats && state === 'wait' && <div className="ranking-ghost" aria-hidden="true">{[1, 2, 3, 4, 5].map((n) => <span key={n} />)}</div>}
-      {!stats && state === 'failed' && <p className="ranking-none">رتبه‌ها نیامد. اینترنت را بررسی کن. {again}</p>}
-      {stats && !stats.top && <p className="ranking-none">رتبه‌ها به‌زودی اینجا می‌آید.</p>}
-      {!!stats?.top?.length && <Top rows={stats.top} mine={mine} />}
       {!!stats?.lastTop && (
         <p className="ranking-last">
           {answer?.me?.wasFirst
@@ -96,7 +122,7 @@ export function Ranking({ onRead, onClose }: { onRead: (surah: number, ayah: num
       )}
       {stats && <Visits stats={stats} />}
       <details className="ranking-more">
-        <summary>چطور حساب می‌شود؟</summary>
+        <summary><Icon name="question" />چطور حساب می‌شود؟</summary>
         <p>
           هر آیه‌ای که بخوانی، روزی یک بار شمرده می‌شود. ورق زدنِ تند و گوش دادن به پخش صدا حساب نمی‌شود. هفته از شنبه شروع می‌شود. نام کسی گرفته نمی‌شود و معلوم نمی‌شود چه خوانده‌ای.
         </p>
@@ -105,6 +131,8 @@ export function Ranking({ onRead, onClose }: { onRead: (surah: number, ayah: num
     </main>
   )
 }
+
+const Spinner = () => <span className="ranking-spin" aria-hidden="true" />
 
 interface Card {
   big: string
@@ -176,36 +204,72 @@ function cardOf({ answer, state, newcomer, behind }: {
     return { big: 'نفر اول این هفته', lines: [how, BLESSING], blessed: true }
   }
   const next =
-    gap <= NEAR ? [`با ${count(gap)} آیهٔ دیگر یک پله بالاتر می‌روی.`]
+    gap <= NEAR && ayahs + gap === stats.top[0]?.[1] ? [`اگر ${count(gap)} آیهٔ دیگر بخوانی، با نفر اول برابر می‌شوی.`]
+    : gap <= NEAR ? [`با ${count(gap)} آیهٔ دیگر یک پله بالاتر می‌روی.`]
     : days && !today ? [`امروز هم بخوانی، می‌شود ${fa(days + 1)} روز.`]
     : []
-  if (rank <= Math.ceil(of / 2)) return { big: `${rankLabel(rank)} از ${fa(of)} نفر`, lines: [`این هفته ${count(ayahs)} آیه${inDays} خوانده‌ای.`, ...next] }
+  if (rank <= Math.ceil(of / 2)) return { big: `${rankName(rank)} از ${fa(of)} نفر`, lines: [`این هفته ${count(ayahs)} آیه${inDays} خوانده‌ای.`, ...next] }
   // در نیمهٔ پایین، خواندن خود شخص درشت است، نه رتبه‌اش.
   return { big: `این هفته ${count(ayahs)} آیه خوانده‌ای`, lines: [`${inDays && `${inDays.trim()} · `}رتبهٔ تو: ${fa(rank)}`, ...next] }
 }
 
-function Top({ rows, mine }: { rows: Row[]; mine?: Place }) {
+/** پیش از این اندازه از نوار، جا برای نوشتهٔ فاصله هست. */
+const ROOM = 0.4
+
+function Top({ rows, mine, wait, pending }: {
+  rows: Row[]
+  mine?: Place
+  wait: boolean
+  /** خواندنی که هنوز در رتبه‌ها حساب نشده؛ before رتبهٔ پیش از آن است. */
+  pending?: { ayahs: number; before?: number }
+}) {
   // هم‌رتبه‌ها عین هم‌اند، پس اولین ردیف با رتبهٔ کاربر، ردیف خود اوست.
-  const at = mine ? rows.findIndex(([rank]) => rank === mine.rank) : -1
-  const row = (rank: number, ayahs: number, me: boolean, key: string) => (
-    <li key={key} className={me ? 'me' : undefined}>
-      <span>{rankLabel(rank)}{me && ' · تو'}</span>
-      <span>{fa(ayahs)} آیه</span>
-    </li>
-  )
+  const own = mine?.rank ?? pending?.before
+  const at = rows.findIndex(([rank]) => rank === own)
+  const most = Math.max(1, rows[0]?.[1] ?? 0, pending?.ayahs ?? 0)
+  const row = (key: string, rank: number, ayahs: number, me?: Place) => {
+    const share = ayahs / most
+    const away = me && me.rank > 1 && me.gap <= NEAR && share <= ROOM
+    return (
+      <li key={key} className={me ? 'me' : undefined}>
+        <Medal rank={rank} />
+        <div>
+          <p>
+            <span>{rankLabel(rank)}</span>
+            {me && <b>تو</b>}
+            <span>{fa(ayahs)} آیه</span>
+          </p>
+          <span className={away ? 'ranking-bar away' : 'ranking-bar'}>
+            <i style={{ width: `${share * 100}%` }} />
+            {away && <small>{fa(me.gap)} آیه تا {ayahs + me.gap === rows[0][1] ? 'نفر اول' : 'پلهٔ بعد'}</small>}
+          </span>
+        </div>
+      </li>
+    )
+  }
   return (
-    <section className="ranking-top">
-      <h2>بیشترین خواندن این هفته</h2>
-      <ol>
-        {rows.map(([rank, ayahs], i) => row(rank, ayahs, i === at, String(i)))}
-        {mine && at < 0 && (
-          <>
-            {mine.rank > rows.length + 1 && <li className="gap" aria-hidden="true">⋯</li>}
-            {row(mine.rank, mine.ayahs, true, 'me')}
-          </>
-        )}
-      </ol>
-    </section>
+    <ol className={wait ? 'ranking-top wait' : 'ranking-top'} aria-label="بیشترین خواندن این هفته">
+      {/* ردیف قبلیِ خود کاربر کنار می‌رود تا کنار ردیف تازه‌اش دو بار دیده نشود. */}
+      {rows.map(([rank, ayahs], i) => (pending && i === at ? null : row(String(i), rank, ayahs, i === at ? mine : undefined)))}
+      {mine && at < 0 && (
+        <>
+          {mine.rank > rows.length + 1 && <li className="gap" aria-hidden="true">⋯</li>}
+          {row('me', mine.rank, mine.ayahs, mine)}
+        </>
+      )}
+      {pending && (
+        <li className="me">
+          {wait ? <Spinner /> : <span className="ranking-number">؟</span>}
+          <div>
+            <p>
+              <b>تو</b>
+              <span>{fa(pending.ayahs)} آیه</span>
+            </p>
+            <small>{wait ? 'رتبه‌ات دارد حساب می‌شود…' : 'رتبه‌ات هنوز تازه نشده است.'}</small>
+          </div>
+        </li>
+      )}
+    </ol>
   )
 }
 
@@ -217,9 +281,9 @@ function Visits({ stats }: { stats: Answer['stats'] }) {
   const most = Math.max(1, ...chart.map(([, count]) => count))
   return (
     <>
-      {today > 0 && <p className="ranking-today">امروز {fa(today)} نفر به برنامه سر زده‌اند.</p>}
+      {today > 0 && <p className="ranking-today"><Icon name="people" />امروز {fa(today)} نفر به برنامه سر زده‌اند.</p>}
       <details className="ranking-more">
-        <summary>مراجعهٔ روزهای قبل</summary>
+        <summary><Icon name="calendar" />مراجعهٔ روزهای قبل</summary>
         <p className="ranking-day" aria-live="polite">
           {at === last ? 'امروز' : dayLabel(chart[at][0])}: {fa(chart[at][1])} نفر
         </p>
@@ -247,7 +311,7 @@ function Share() {
     const url = `${location.origin}${location.pathname}#/ranking`
     try {
       if (matchMedia('(pointer: coarse)').matches && navigator.share)
-        return await navigator.share({ title: 'رتبه‌بندی قرآن‌خوانی در قرآن یُسر', url })
+        return await navigator.share({ title: 'رتبهٔ هفتگی در قرآن یُسر', url })
       await navigator.clipboard.writeText(url)
       setCopied(true)
     } catch {

@@ -1,11 +1,13 @@
 import { useRef, useState } from 'react'
 import { applyTextSize, currentTextSize, textSizes } from './textSize'
 import { applyTheme, currentTheme, themes } from './themes'
+import { setTouchSound, touchSoundOn } from './touchSound'
 
-/** دکمهٔ کوچک گوشهٔ صفحهٔ اول که انتخاب رنگ صفحه و اندازهٔ نوشته را باز می‌کند. */
+/** دکمهٔ کوچک گوشهٔ صفحهٔ اول که انتخاب رنگ صفحه، اندازهٔ نوشته و صدای لمس را باز می‌کند. */
 export function ThemeMenu() {
   const [theme, setTheme] = useState(currentTheme)
   const [size, setSize] = useState(currentTextSize)
+  const [sound, setSound] = useState(touchSoundOn)
   const [open, setOpen] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
 
@@ -20,8 +22,8 @@ export function ThemeMenu() {
         ref={button}
         type="button"
         className="theme-button"
-        aria-label="رنگ و اندازهٔ نوشته"
-        title="رنگ و اندازهٔ نوشته"
+        aria-label="رنگ، اندازهٔ نوشته و صدای لمس"
+        title="رنگ، اندازهٔ نوشته و صدای لمس"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
@@ -82,6 +84,15 @@ export function ThemeMenu() {
                 </button>
               ))}
             </div>
+            <button type="button" role="switch" aria-checked={sound} className="theme touch-sound"
+              onClick={() => {
+                setTouchSound(!sound)
+                setSound(!sound)
+              }}
+            >
+              صدای لمس
+              <span className="switch" aria-hidden="true" />
+            </button>
           </div>
         </>
       )}

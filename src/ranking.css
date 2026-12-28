@@ -1,58 +1,128 @@
-.ranking-when {text-wrap: balance;min-height: 1.75rem;text-align: center;color: var(--soft);font-size: 0.875rem;line-height: 2}
-.ranking-again {min-height: 44px;margin-block: -0.6rem;padding-inline: 0.5rem;color: var(--accent);text-decoration: underline;text-underline-offset: 0.3em}
-/* کارت خود کاربر: یک خط درشت، حداکثر سه خط کوتاه و تنها دکمهٔ پررنگ صفحه */
-.guide .ranking-card {
-  display: flex;
-  flex-direction: column;
-  /* بلندی ثابت و دکمهٔ چسبیده به پایین، تا با رسیدن جواب سرور دکمه از زیر انگشت نپرد */
-  min-height: 13rem;
-  margin-top: 1rem;
-  padding: 1rem;
-  text-align: center;
-  text-wrap: balance;
-  background: var(--veil);
-  border: 0;
-  border-radius: 1rem;
+.ranking {
+  /* نوار دیگران؛ نوار خود کاربر رنگ اصلی تم است. */
+  --bar: #9a9080;
+  --track: color-mix(in srgb, var(--ink) 13%, transparent);
+  --page: #f7ecd0;
+  --arch: min(100vw, 34rem);
+  isolation: isolate;
+  padding-top: env(safe-area-inset-top);
 }
-.ranking-card div {padding-bottom: 1rem}
-.guide .ranking-card h2 {margin-bottom: 0.4rem;font-size: 1.625rem;font-weight: 700;line-height: 1.6}
+[data-theme='cream'] .ranking {--bar: #b8945a;--page: #fffaf0}
+[data-theme='forest'] .ranking {--bar: #8cc9ae}
+
+/* همان طاق صفحهٔ اول؛ عنوان زیر گل می‌نشیند. */
+.guide .ranking-head {position: relative;display: block;height: calc(var(--arch) * 0.262);padding: 0;background: none}
+.guide .ranking-head h1 {position: absolute;inset: 82% 0 auto;translate: 0 -50%;font-size: calc(var(--arch) * 0.066);line-height: 1.5}
+.guide .ranking-head button {position: absolute;z-index: 1;top: 0.25rem;inset-inline-start: -10px;margin: 0}
+.ranking-when {display: flex;align-items: center;justify-content: center;gap: 0.5rem;min-height: 2.25rem;margin-bottom: 0.75rem;text-align: center;text-wrap: balance;color: var(--soft);font-size: 0.875rem}
+.ranking-week {flex: 1;display: flex;align-items: center;justify-content: center;gap: 0.6rem}
+.ranking-week::before, .ranking-week::after {content: '';flex: 0 1 3rem;height: 1px;background: var(--gold)}
+.ranking-again {min-height: 44px;margin-block: -0.6rem;padding-inline: 0.5rem;color: var(--accent);text-decoration: underline;text-underline-offset: 0.3em}
+.ranking-spin {flex: none;width: 1.125rem;height: 1.125rem;border: 2px solid var(--track);border-top-color: var(--accent);border-radius: 50%;animation: ranking-spin 0.9s linear infinite}
+.ranking-check {flex: none;width: 1.125rem;height: 1.125rem;fill: none;stroke: var(--accent);stroke-width: 2.25;stroke-linecap: round;stroke-linejoin: round}
+@keyframes ranking-spin {to {rotate: 1turn}}
+@keyframes ranking-breathe {50% {opacity: 0.35}}
+
+.ranking-top {list-style: none;padding: 0}
+.ranking-top li {display: grid;grid-template-columns: 2.125rem 1fr;align-items: center;gap: 0.875rem;min-height: 3.75rem;padding: 0.375rem 0.75rem;border: 1px solid transparent}
+.ranking-top li + li:not(.me, .gap) {border-top-color: var(--rule)}
+.ranking-top .me + li:not(.me, .gap) {border-top-color: transparent}
+.ranking-top p {display: flex;align-items: center;gap: 0.5rem;line-height: 1.6;font-weight: 500}
+.guide .ranking-top p + p {margin: 0}
+.ranking-top p > :last-child {margin-inline-start: auto}
+.ranking-top b {padding-inline: 0.7rem;color: var(--bg);background: var(--accent);border-radius: 1rem;font-size: 0.8125rem;font-weight: 700;line-height: 1.7}
+.ranking-top .me {color: var(--accent);background: color-mix(in srgb, var(--accent) 14%, transparent);border-color: color-mix(in srgb, var(--accent) 55%, transparent);border-radius: 1rem}
+.ranking-top .me p {font-weight: 700}
+.guide .ranking-top small {color: inherit;font-size: 0.8125rem;line-height: 1.4;white-space: nowrap}
+.ranking-top .gap {display: block;min-height: 1.5rem;padding: 0;text-align: center;color: var(--soft);line-height: 1}
+.ranking-top .ranking-spin {justify-self: center;width: 1.5rem;height: 1.5rem}
+.ranking-bar {display: flex;align-items: center;height: 0.4375rem;margin-top: 0.25rem;background: var(--track);border-radius: 1rem}
+.guide .ranking-bar i {flex: none;min-width: 0.4375rem;height: 0.4375rem;margin: 0;background: var(--bar);border-radius: 1rem;transition: width 0.5s ease-out}
+.guide .me .ranking-bar i {background: var(--accent)}
+/* راه مانده تا نفر بالاتر، روی خود نوار */
+.ranking-bar.away {gap: 0.5rem;background: none}
+.ranking-bar.away::after, .ranking-bar.away small::before {content: ''}
+.ranking-bar.away small {flex: 1;display: flex;align-items: center;gap: 0.5rem}
+.ranking-bar.away small::before, .ranking-bar.away small::after {content: '';flex: 1;border-top: 1.5px dashed color-mix(in srgb, var(--accent) 60%, transparent)}
+.ranking-bar.away::after {flex: none;width: 0.375rem;height: 0.375rem;margin-inline-start: -0.5rem;background: var(--accent);border-radius: 50%}
+.ranking-number {justify-self: center;display: grid;place-items: center;min-width: 1.875rem;height: 1.875rem;padding-inline: 0.25rem;color: var(--soft);background: var(--veil);border: 1px solid var(--rule);border-radius: 1rem;font-size: 0.9375rem;line-height: 1}
+.ranking-number[data-long] {font-size: 0.75rem}
+.me .ranking-number {color: var(--accent);border-color: currentColor}
+.ranking-medal {justify-self: center;width: 1.875rem}
+.ranking-medal text {fill: #3a2a12;font-size: 15px;font-weight: 700}
+.medal-edge {fill: #d9a651}
+.medal-face {fill: #f6d995;stroke: #b98538;stroke-width: 0.75}
+.medal-ribbon {fill: #c08a3c}
+[data-rank='2'] .medal-edge {fill: #a9b8b4}
+[data-rank='2'] .medal-face {fill: #e2ebe8;stroke: #869792}
+[data-rank='2'] .medal-ribbon {fill: #7f938d}
+[data-rank='3'] .medal-edge {fill: #bd7f51}
+[data-rank='3'] .medal-face {fill: #ebbd96;stroke: #98602f}
+[data-rank='3'] .medal-ribbon {fill: #9c6238}
+
+/* تا جواب تازه برسد، رتبه‌های قبلی کم‌رنگ‌اند و نوارها آرام کم و زیاد می‌شوند؛ معلوم است هنوز آخرین عدد نیست. */
+.ranking-top.wait li:not(.me) {opacity: 0.55}
+.ranking-top.wait .ranking-bar, .ghost .ranking-bar, .ghost p i {animation: ranking-breathe 1.4s ease-in-out infinite}
+.ghost .ranking-medal, .ghost .ranking-number {opacity: 0.35}
+.guide .ghost p {min-height: 1.6em}
+.guide .ghost p i {width: 4rem;height: 0.75rem;margin: 0;background: var(--track);border-radius: 1rem}
+.guide .ghost p i + i {width: 2.5rem;margin-inline-start: auto}
+@media (prefers-reduced-motion: reduce) {
+  .ranking-top.wait .ranking-bar, .ghost .ranking-bar, .ghost p i {animation: none}
+  .ranking-spin {animation-duration: 3s}
+}
+.ranking-last {margin-top: 1rem;padding-inline: 0.75rem;text-align: center;color: var(--soft);font-size: 0.9375rem}
+.ranking-none {margin-block: 1.5rem;text-align: center;color: var(--soft)}
+
+.guide .ranking-card {
+  margin-top: 1.25rem;
+  padding: 1rem;
+  background: linear-gradient(to left, color-mix(in srgb, var(--accent) 7%, var(--corner)), var(--corner));
+  border: 1px solid color-mix(in srgb, var(--gold) 35%, transparent);
+  border-radius: 1.25rem;
+}
+.ranking-mine {display: flex;align-items: center;gap: 0.75rem;min-height: 7.75rem;margin-bottom: 0.875rem}
+.ranking-mine > div {flex: 1;min-width: 0;text-wrap: pretty}
+.guide .ranking-card h2 {margin-bottom: 0.25rem;font-size: 1.3125rem;font-weight: 700;line-height: 1.6;text-wrap: balance}
+.ranking-card p {line-height: 1.8;text-wrap: balance}
 .guide .ranking-card p + p {margin-top: 0}
 .ranking-card button {
-  width: 100%;
-  min-height: 3rem;
-  margin-top: auto;
-  font-weight: 600;
-  color: var(--bg);
-  background: var(--accent);
-  border-radius: 1.5rem;
-}
-.guide .ranking-top {margin-top: 1.5rem;padding: 0;border: 0}
-.guide .ranking-top h2 {margin-bottom: 0.25rem;padding-inline: 0.75rem;font-size: 1.125rem;color: var(--ink)}
-.ranking-top ol {list-style: none;padding: 0}
-.ranking-top li {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
+  gap: 0.625rem;
+  width: 100%;
   min-height: 3rem;
-  padding-inline: 0.75rem;
-  border-bottom: 1px solid var(--rule);
+  font-weight: 700;
+  color: var(--bg);
+  background: var(--accent) linear-gradient(to left, rgb(255 255 255 / 0.14), transparent);
+  border-radius: 1.5rem;
 }
-.ranking-top .me {font-weight: 700;background: color-mix(in srgb, var(--accent) 16%, transparent);border-radius: 0.5rem}
-.ranking-top .gap {justify-content: center;min-height: 1.5rem;color: var(--soft);line-height: 1}
-.ranking-last {margin-top: 0.75rem;padding-inline: 0.75rem;font-size: 0.9375rem}
-.guide .ranking-card + .ranking-last {margin-top: 1.5rem}
-.ranking-none {margin-block: 1.5rem;text-align: center;color: var(--soft)}
-.ranking-ghost {display: grid;gap: 0.5rem;margin-top: 4rem}
-.ranking-ghost span {height: 2.5rem;background: var(--veil);border-radius: 0.5rem}
-.guide .ranking-today {margin-block: 2rem 0.5rem;padding-inline: 0.75rem}
+/* نوشتهٔ روشن روی زمینهٔ روشن‌شده کم‌خوانا می‌شد. */
+[data-theme='cream'] .ranking-card button {background-image: none}
+.ranking-rehal {flex: none;width: 6.25rem}
+[data-size='huge'] .ranking-rehal {display: none}
+.rehal-arch {fill: none;stroke: var(--gold);stroke-width: 0.75;opacity: 0.6}
+.rehal-arch.strong {stroke-width: 1.25;opacity: 1}
+.rehal-star, .rehal-front {fill: var(--accent)}
+.rehal-back {fill: color-mix(in srgb, var(--accent) 65%, var(--corner))}
+.rehal-floor {stroke: var(--track);stroke-width: 2;stroke-linecap: round}
+.rehal-cover {fill: var(--gold)}
+.rehal-page {fill: var(--page);stroke: var(--gold);stroke-width: 0.75;stroke-linejoin: round}
+.rehal-ink {fill: none;stroke: var(--gold);stroke-width: 1;stroke-linecap: round}
+.rehal-mark {fill: var(--bar)}
+
+.ranking-icon {flex: none;width: 1.375rem;height: 1.375rem;fill: none;stroke: currentColor;stroke-width: 1.6;stroke-linecap: round;stroke-linejoin: round}
+.ranking-today {display: flex;align-items: center;justify-content: center;gap: 0.75rem;min-height: 3rem;margin-top: 0.75rem;color: var(--soft);border-bottom: 1px solid var(--rule)}
 .ranking-more {border-bottom: 1px solid var(--rule);padding-inline: 0.75rem}
-.ranking-more summary {display: flex;align-items: center;justify-content: space-between;min-height: 3rem;list-style: none;cursor: pointer}
+.ranking-more summary {display: flex;align-items: center;gap: 0.75rem;min-height: 3rem;list-style: none;cursor: pointer}
 .ranking-more summary::-webkit-details-marker {display: none}
 .ranking-more summary::after {
   content: '';
   width: 0.5rem;
   height: 0.5rem;
   margin: 0 0.25rem 0.25rem;
+  margin-inline-start: auto;
   border: solid var(--soft);
   border-width: 0 1.75px 1.75px 0;
   transform: rotate(45deg);
