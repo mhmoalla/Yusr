@@ -19,6 +19,27 @@ export interface Note {
   related?: RelatedVerse
   /** شأن نزول: ماجرایی که آیه دربارهٔ آن نازل شده */
   nozul?: string
+  /** نمودارهای موضوعی که این عبارت در آن‌هاست؛ عبارتی که فقط نمودار دارد متنش خالی است. */
+  charts?: ChartMark[]
+}
+/** جای یک عبارت در نمودار: path نشانی شاخه است، مثل «0-2» */
+export interface ChartMark {
+  id: string
+  title: string
+  path: string
+  branch: string
+}
+/** یک آیه در نمودار؛ from اولین کلمهٔ عبارت و who صاحب ماجراست (در «نمونه‌ها») */
+export type ChartAyah = [surah: number, ayah: number, from: number, text: string, who?: string]
+export interface ChartBranch {
+  title: string
+  branches?: ChartBranch[]
+  ayahs?: ChartAyah[]
+}
+/** نمودار یک موضوع: شاخه‌ها و آیه‌هایشان (scripts/charts.json) */
+export interface Chart {
+  title: string
+  branches: ChartBranch[]
 }
 /** ریشه، ساختار یا نکتهٔ نحوی یک کلمه؛ از کلمهٔ from تا to. */
 export interface WordNote {
@@ -94,6 +115,10 @@ const notes = import.meta.glob<RawNote[]>('./data/explain-*.json', {
 /** at: [آیه، از کلمهٔ، تا کلمهٔ، شمارهٔ متن در notes] */
 type RawWordNotes = { notes: [root: string, text: string][]; at: [n: number, from: number, to: number, note: number][] }
 const grammars = import.meta.glob<RawWordNotes>('./data/words-*.json', { import: 'default' })
+const charts = import.meta.glob<Chart>('./data/chart-*.json', { import: 'default' })
+type RawMark = [n: number, from: number, to: number, id: string, title: string, path: string, branch: string]
+/** عبارت‌های نمودارها، به ترتیب سوره؛ کوچک است و همه‌اش یک پرونده است. */
+const chartMarks = () => import('./data/charts.json').then((file) => file.default as unknown as Record<number, RawMark[] | undefined>)
 // فعلاً فقط بعضی سوره‌ها صفحهٔ «دربارهٔ سوره» دارند.
 const abouts = import.meta.glob<
   Omit<About, 'parts' | 'sections'> & {
@@ -156,13 +181,28 @@ export async function loadAbout(surah: number): Promise<About | undefined> {
   )
 }
 
+export const loadChart = (id: string) => charts[`./data/chart-${id}.json`]()
+
+/** عبارت‌های نمودار را به توضیح همان عبارت می‌چسباند؛ اگر توضیحی نبود، یکی با متن خالی می‌سازد. */
+function withCharts(notes: Note[], marks: RawMark[]) {
+  const all = [...notes]
+  for (const [, from, to, id, title, path, branch] of marks) {
+    const mark = { id, title, path, branch }
+    const i = all.findIndex((n) => n.from === from && n.to === to)
+    if (i < 0) all.push({ from, to, text: '', source: '', charts: [mark] })
+    else all[i] = { ...all[i], charts: [...(all[i].charts ?? []), mark] }
+  }
+  return all
+}
+
 export async function loadSurah(surah: number): Promise<Surah> {
-  const [ayahs, list, grammar, about, sentences] = await Promise.all([
+  const [ayahs, list, grammar, about, sentences, marks] = await Promise.all([
     files[`./data/surah-${surah}.json`](),
     notes[`./data/explain-${surah}.json`]?.().catch(() => undefined),
     grammars[`./data/words-${surah}.json`]?.().catch(() => undefined),
     loadAbout(surah).catch(() => undefined),
     meanings[`./meanings/${surah}.json`]().catch(() => undefined),
+    chartMarks().then((all) => all[surah], () => undefined),
     loadQuranFont(),
   ])
   return {
@@ -170,8 +210,11 @@ export async function loadSurah(surah: number): Promise<Surah> {
     ayahs: ayahs.map((ayah) => ({
       ...ayah,
       meaning: sentences?.[ayah.n - 1],
-      notes: list?.filter((n) => n[0] === ayah.n)
-        .map(([, from, to, text, nozul, source, related]) => ({ from, to, text, nozul, source, related })),
+      notes: withCharts(
+        (list ?? []).filter((n) => n[0] === ayah.n)
+          .map(([, from, to, text, nozul, source, related]) => ({ from, to, text, nozul, source, related })),
+        (marks ?? []).filter((m) => m[0] === ayah.n),
+      ),
       grammar: grammar?.at.filter((w) => w[0] === ayah.n)
         .map(([, from, to, i]) => ({ from, to, root: grammar.notes[i][0], text: grammar.notes[i][1] })),
     })),

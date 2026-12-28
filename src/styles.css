@@ -7,6 +7,8 @@
   /* رنگ نقطهٔ زیر عبارت‌ها: توضیح و شأن نزول */
   --explain: #6db7d6;
   --nozul: #e8944a;
+  /* عبارتی که در نمودار موضوعی است */
+  --chart: #c493dc;
   /* طاق صفحهٔ اول: خط‌ها و زمینهٔ بیرون طاق */
   --gold: #a88a58;
   --corner: #1d1a16;
@@ -22,6 +24,7 @@
   --accent: #8f4a17;
   --explain: #1f7fa3;
   --nozul: #c2560c;
+  --chart: #8a4aa6;
   --gold: #ad8242;
   --corner: #e9dcbc;
   --veil: rgb(255 255 255 / 0.55);
@@ -35,6 +38,7 @@
   --accent: #edcd96;
   --explain: #74bfe0;
   --nozul: #ee9a52;
+  --chart: #d6a6ea;
   --gold: #b7a26e;
   --corner: #163329;
 }
@@ -786,6 +790,9 @@ button {
 .dot-nozul {
   background: var(--nozul);
 }
+.dot-chart {
+  background: var(--chart);
+}
 .end,
 .more {
   color: var(--soft);
@@ -947,11 +954,13 @@ button {
   transform: none;
 }
 /* زیر توضیح کوتاه جا کم است: بی خط جداکننده و نزدیک‌تر به متن */
-.explain .related-link {
-  margin-top: 0;
-  min-height: 2.25rem;
-  padding-block: 0;
+.explain .note-links {
+  margin-top: 0.625rem;
+  padding-top: 0;
   border-top: none;
+}
+.explain .related-link {
+  min-height: 2.25rem;
 }
 .explain[data-on='true'] .related-link {
   pointer-events: auto;
@@ -967,7 +976,7 @@ button {
   overflow: hidden;
   mask-image: linear-gradient(#000 55%, transparent);
 }
-.explain.cut .related-link {
+.explain.cut .note-links {
   flex: none;
 }
 .explain p + p {
@@ -994,6 +1003,142 @@ button {
 }
 .explain .grammar-head + p {
   margin-top: 0;
+}
+/* نمودار موضوعی: درختی که شاخه‌هایش باز و بسته می‌شوند. فقط بالا و پایین می‌رود، پس زوم لازم ندارد. */
+.chart-place {
+  color: var(--soft);
+}
+.chart-place b {
+  color: var(--ink);
+  font-weight: 500;
+}
+.mushaf-page .chart-link {
+  display: inline-flex;
+  min-height: 44px;
+  margin-block: -0.75rem;
+  margin-inline-start: 0.25rem;
+  padding: 0 0.5rem;
+  font-size: inherit;
+  vertical-align: middle;
+  pointer-events: auto;
+}
+.chart {
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  padding: 0;
+  border: none;
+  outline: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: var(--ink);
+  background: var(--bg);
+}
+.chart[open] {
+  animation: appear 0.2s ease-out;
+}
+.chart > div {
+  position: relative;
+  max-width: 34rem;
+  margin-inline: auto;
+  padding: 0 1.25rem max(2.5rem, env(safe-area-inset-bottom));
+}
+/* برگشت همیشه جلوی دست است، حتی وسط شاخه‌ای بلند. */
+.chart-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  min-height: 48px;
+  margin-inline: -1.25rem;
+  padding: max(0.5rem, env(safe-area-inset-top)) 3.75rem 0.5rem;
+  text-align: center;
+  background: var(--bg);
+}
+.chart-head h2 {
+  color: var(--accent);
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.6;
+}
+.chart-head p,
+.chart-foot {
+  color: var(--soft);
+  font-size: 0.875rem;
+}
+.chart-foot {
+  margin-top: 2rem;
+  text-align: center;
+  text-wrap: balance;
+}
+.chart ul {
+  list-style: none;
+  padding: 0;
+}
+.chart li ul {
+  margin-inline-start: 0.4375rem;
+  padding-inline-start: 0.75rem;
+  border-inline-start: 1px solid color-mix(in srgb, var(--ink) 28%, transparent);
+}
+.chart li button {
+  width: 100%;
+  text-align: start;
+}
+.chart-branch {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 1.125rem;
+}
+.chart li li .chart-branch {
+  font-size: 1rem;
+}
+.chart-branch svg {
+  flex: none;
+  color: var(--soft);
+  transition: rotate 0.2s;
+}
+.chart-branch[aria-expanded='true'] svg {
+  rotate: -90deg;
+}
+.chart-branch span {
+  flex: 1;
+}
+.chart-branch small {
+  color: var(--soft);
+  font-size: 0.875rem;
+}
+/* شاخه‌ای که همین آیه در آن است، حتی وقتی بسته است */
+.chart-branch.here span {
+  color: var(--accent);
+  font-weight: 600;
+}
+.chart-ayah {
+  display: block;
+  margin-block: 0.125rem;
+  padding: 0.5rem 0.625rem;
+  line-height: 1.75;
+  text-wrap: pretty;
+  border-radius: 0.625rem;
+}
+.chart-ayah b {
+  display: block;
+  color: var(--accent);
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+.chart-ayah b small {
+  color: var(--soft);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+.chart-ayah[aria-current] {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.chart-ayah:active {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
 }
 /* بخش سوره: عنوان، و کم‌رنگ‌تر کنارش این‌که کدام آیه‌هاست */
 .part-title {
@@ -1063,17 +1208,30 @@ button {
   font-size: clamp(0.875rem, 0.75em, 1rem);
   line-height: 1.7;
 }
+/* «نمودار» و «آیهٔ مرتبط» کنار هم؛ در صفحهٔ باریک اگر جا نشوند زیر هم می‌آیند. */
+.note-links {
+  width: fit-content;
+  margin: 0.75em auto 0;
+  padding-top: 0.25rem;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: 1.25rem;
+  border-top: 1px solid var(--rule);
+}
 .related-link {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.375rem;
   min-height: 48px;
-  margin: 0.75em auto 0;
-  padding: 0.4em 0.8em;
-  border-top: 1px solid var(--rule);
+  padding-inline: 0.375rem;
   color: var(--accent);
   font-size: 1rem;
   font-weight: 500;
+  white-space: nowrap;
+}
+.related-link svg {
+  flex: none;
 }
 .related-title {
   text-align: center;

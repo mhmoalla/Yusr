@@ -1,13 +1,14 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { FocusEvent, PointerEvent, ReactNode } from 'react'
 import { flushSync } from 'react-dom'
+import { ChartLinks, ChartTree } from './ChartTree'
 import { GoTo } from './GoTo'
 import { hintsLeft, learnHint } from './hints'
 import { lastPlaces, rememberPlace } from './lastRead'
 import { readMarks, toggleMark } from './markedAyahs'
 import { hasBasmala, metricsFor, paginate, type Metrics, type Page, type Token } from './layout'
 import { NoteText } from './NoteText'
-import { fa, hasAbout, loadSurah, mushafPageLabel, rangeLabel, surahs, type Ayah, type Note, type Part, type RelatedVerse, type Surah } from './quran'
+import { fa, hasAbout, loadSurah, mushafPageLabel, rangeLabel, surahs, type Ayah, type ChartMark, type Note, type Part, type Surah } from './quran'
 import { useSound, type Turn } from './sound'
 import { countRead } from './stats'
 import { SurahFacts } from './SurahFacts'
@@ -80,8 +81,17 @@ const learn = (key: string) => {
   }
 }
 
-export function Reader(props: { surah: number; startAyah: number; onAbout: (surah: number) => void; onClose: () => void }) {
-  const { surah, startAyah, onAbout, onClose } = props
+/** رفتن به آیه‌ای از نمودار؛ word اولین کلمهٔ عبارتی است که در نمودار آمده */
+type Jump = (surah: number, ayah: number, word: number, chart: ChartMark) => void
+
+export function Reader(props: {
+  surah: number
+  startAyah: number
+  onAbout: (surah: number) => void
+  onJump: Jump
+  onClose: () => void
+}) {
+  const { surah, startAyah, onAbout, onJump, onClose } = props
   /** سوره‌های بارشده؛ سورهٔ قبل و بعد هم وقتی خواننده به مرزشان برسد این‌جا می‌آیند. */
   const [books, setBooks] = useState<Record<number, Surah>>({})
   const [failed, setFailed] = useState<number[]>([])
@@ -119,7 +129,7 @@ export function Reader(props: { surah: number; startAyah: number; onAbout: (sura
   return (
     <main className="reader" ref={stage}>
       {books[surah] && size && size.w > 0 && (
-        <Pager books={books} failed={failed} load={load} size={size} startSurah={surah} startAyah={startAyah} onAbout={onAbout} />
+        <Pager books={books} failed={failed} load={load} size={size} startSurah={surah} startAyah={startAyah} onAbout={onAbout} onJump={onJump} />
       )}
       {!books[surah] && failed.includes(surah) && (
         <div className="failed" role="alert">
@@ -153,8 +163,9 @@ function Pager(props: {
   startSurah: number
   startAyah: number
   onAbout: (surah: number) => void
+  onJump: Jump
 }) {
-  const { books, failed, load, size, startSurah, startAyah, onAbout } = props
+  const { books, failed, load, size, startSurah, startAyah, onAbout, onJump } = props
   const metrics = useMemo(() => metricsFor(size.w, size.h), [size])
   /** صفحه‌بندی هر سوره یک بار حساب می‌شود، وقتی نوبتش برسد. */
   const paged = useMemo(() => new Map<number, ReturnType<typeof paginate>>(), [metrics])
@@ -232,6 +243,15 @@ function Pager(props: {
     item: undefined as Note | undefined, grammar: undefined as Grammar[] | undefined, phrase: '', part: -1, on: false, full: false, preview: false,
   })
   const related = note.item?.related
+  const charts = note.item?.charts
+  /** نموداری که باز است */
+  const [chart, setChart] = useState<ChartMark>()
+  /** نموداری که خواننده از آن به این آیه آمده است، و کلمه‌ای که به خاطرش آمده */
+  const [origin] = useState(() => {
+    const mark = history.state?.chart as ChartMark | undefined
+    return mark && { mark, word: Number(history.state.word) || 0 }
+  })
+  const atOrigin = !!origin && surah === startSurah && page.ayah <= startAyah && page.to >= startAyah
   /** عبارتی که توضیحش بعد از برداشتن انگشت هنوز روی صفحه است */
   const held = useRef<HTMLElement[]>([])
   const [hints, setHints] = useState(hintsLeft)
@@ -448,6 +468,17 @@ function Pager(props: {
   const openRelated = () => setNote((n) => ({ ...n, full: true, preview: true }))
   // با چرخش گوشی کلمه‌ها جابه‌جا می‌شوند.
   useEffect(closeShown, [size])
+  useEffect(() => {
+    // خواننده از نمودار آمده است: همان عبارت پررنگ می‌شود و توضیحش باز است تا دنبالش نگردد.
+    const el = origin && track.current!.querySelector<HTMLElement>(
+      `.panel:not([inert]) [data-ayah="${startAyah}"][data-word="${origin.word}"]`)
+    const found = el && noteAt(el)
+    if (!found) return
+    const words = wordsBetween(el, found.from, found.to)
+    holdWords(words)
+    rest(words)
+    openNote(found, ayahAt(el)!)
+  }, [])
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (gesture.current || !e.isPrimary || e.button !== 0) return
@@ -801,18 +832,24 @@ function Pager(props: {
           <div className="explain-text">
             {shown ? <PartText part={shown} /> : note.grammar ? <GrammarText items={note.grammar} /> : <NoteText nozul={note.item?.nozul} text={note.item?.text ?? ''} />}
           </div>
-          {related && (
-            // همین‌جا هم می‌آید تا بدون تمام‌صفحه کردن معلوم باشد آیهٔ مرتبطی هست.
-            <button
-              type="button"
-              className="related-link"
-              tabIndex={-1}
-              // اگر فوکوس از کلمه برود، توضیح بسته می‌شود و لمس به دکمه نمی‌رسد.
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={openRelated}
-            >
-              <RelatedLabel verse={related} />
-            </button>
+          {note.item && !note.item.text && !note.item.nozul && <ChartPlace marks={charts} />}
+          {(charts || related) && (
+            <div className="note-links">
+              {charts && <ChartLinks marks={charts} from={atOrigin ? origin?.mark : undefined} onOpen={setChart} />}
+              {related && (
+                // همین‌جا هم می‌آید تا بدون تمام‌صفحه کردن معلوم باشد آیهٔ مرتبطی هست.
+                <button
+                  type="button"
+                  className="related-link"
+                  tabIndex={-1}
+                  // اگر فوکوس از کلمه برود، توضیح بسته می‌شود و لمس به دکمه نمی‌رسد.
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={openRelated}
+                >
+                  <RelatedLabel />
+                </button>
+              )}
+            </div>
           )}
         </div>
         <div ref={hintsBox} className={showHints ? 'hints on' : 'hints'} aria-hidden={!showHints}>
@@ -832,6 +869,7 @@ function Pager(props: {
       {/* با آمدن توضیح یا سیاق، پایین صفحه مال آن است. */}
       <div ref={pageBox}className={note.on || (showHints && hintsLow) ? 'mushaf-page off' : 'mushaf-page'} aria-hidden={note.on}>
         {!onTitle && mushafPageLabel(surah, page.ayah, page.to)}
+        {atOrigin && !note.on && !showVoice && <ChartLinks marks={[origin.mark]} from={origin.mark} onOpen={setChart} />}
         <VoicePicker shown={showVoice && !note.on} onReciter={sound.changeReciter} onTranslation={sound.changeTranslation} />
       </div>
       {waiting !== 0 && (
@@ -893,6 +931,14 @@ function Pager(props: {
       {gloss.on && longMeaning && (
         <LongMeaning title={`${surahName}، ${rangeLabel(gloss)}`} text={gloss.text} onClose={closeShown} />
       )}
+      {chart && (
+        <ChartTree
+          mark={chart}
+          at={note.item && held.current[0] ? [surah, Number(held.current[0].dataset.ayah)] : [surah, startAyah]}
+          onOpen={(s, ayah, word, mark) => onJump(s, ayah, word, mark)}
+          onClose={() => setChart(undefined)}
+        />
+      )}
       <FullNote open={note.full} preview={note.preview} onClose={() => setFull(false)}>
         <div ref={fullBox} className="full-text">
           {shown ? (
@@ -923,21 +969,29 @@ function Pager(props: {
                 <>
                   <p className="full-phrase" lang="ar">{note.phrase}</p>
                   {note.item && <NoteText nozul={note.item.nozul} text={note.item.text} source={note.item.source} />}
+                  {note.item && !note.item.text && !note.item.nozul && <ChartPlace marks={charts} />}
                 </>
               )}
-              {related && (
-                <button type="button" className="related-link" onClick={togglePreview}>
-                  {note.preview ? (
-                    <>
-                      بازگشت به تفسیر
-                      <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-                        <path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.5" />
-                      </svg>
-                    </>
-                  ) : (
-                    <RelatedLabel verse={related} />
+              {(charts || related) && (
+                <div className="note-links">
+                  {charts && !note.preview && (
+                    <ChartLinks marks={charts} from={atOrigin ? origin?.mark : undefined} onOpen={setChart} />
                   )}
-                </button>
+                  {related && (
+                    <button type="button" className="related-link" onClick={togglePreview}>
+                      {note.preview ? (
+                        <>
+                          بازگشت به تفسیر
+                          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                            <path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.5" />
+                          </svg>
+                        </>
+                      ) : (
+                        <RelatedLabel />
+                      )}
+                    </button>
+                  )}
+                </div>
               )}
             </>
           )}
@@ -978,11 +1032,20 @@ function fitFont(el: HTMLElement, room: number, min: number) {
   return room
 }
 
-/** «آیهٔ مرتبط · النساء، ۶۹ ‹» */
-function RelatedLabel({ verse }: { verse: RelatedVerse }) {
+/** عبارتی که توضیحی ندارد: فقط می‌گوید در نمودار کجاست، مثل «نتیجهٔ صبر» */
+function ChartPlace({ marks = [] }: { marks?: ChartMark[] }) {
+  return marks.map((m) => (
+    <p key={m.id} className="chart-place">
+      {m.title}: <b>{m.branch}</b>
+    </p>
+  ))
+}
+
+/** «آیهٔ مرتبط ‹»؛ نام آیه این‌جا نمی‌آید تا با «نمودار صبر» یک‌شکل باشد و در صفحهٔ خودش دیده می‌شود. */
+function RelatedLabel() {
   return (
     <>
-      آیهٔ مرتبط · {surahs[verse.surah - 1].name}، {fa(verse.ayah)}
+      آیهٔ مرتبط
       <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
         <path d="m10 3-5 5 5 5" fill="none" stroke="currentColor" strokeWidth="1.5" />
       </svg>
@@ -1119,6 +1182,7 @@ const AyahText = memo(function AyahText(props: {
           <span className="dots">
             {n.nozul && <i className="dot-nozul" />}
             {n.text && <i className="dot-explain" />}
+            {n.charts && <i className="dot-chart" />}
           </span>
         )}
       </span>
