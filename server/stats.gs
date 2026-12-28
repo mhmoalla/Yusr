@@ -13,6 +13,7 @@ const MAX_PAGES = 604 // بیشتر از یک ختم در روز پذیرفته 
 const MAX_AYAHS = 6236
 const LATE_DAYS = 14 // آنچه بی‌اینترنت خوانده شده تا این مدت بعد هم پذیرفته می‌شود
 const TOP = 10
+const TOP_AYAHS = 5
 const CACHE_SECONDS = 60
 
 function doGet() {
@@ -38,7 +39,7 @@ function doPost(e) {
       save(readerNumber(id, true), days)
       SpreadsheetApp.flush()
       // کسی که آمار را خواسته باید خواندن همین الانش را در آن ببیند.
-      if (body.stats) CacheService.getScriptCache().remove('board')
+      if (body.stats) CacheService.getScriptCache().remove(BOARD)
     } finally {
       lock.releaseLock()
     }
@@ -122,31 +123,43 @@ function save(n, items) {
 
 // ——— آمار ———
 
+/** نام در حافظهٔ موقت؛ با عوض شدن شکل آمار عوضش کن تا نسخهٔ قبلی خوانده نشود. */
+const BOARD = 'board-2'
+
 const round = (n) => Math.round(n * 100) / 100
 
-/** همهٔ آمار، همراه رتبهٔ همه؛ یک دقیقه نگه داشته می‌شود. week و all: [شمارهٔ خواننده، صفحه]، بیشترین اول */
+/**
+ * همهٔ آمار، همراه رتبهٔ همه؛ یک دقیقه نگه داشته می‌شود.
+ * رتبه‌بندی برنامه با آیه است: ayahs و ayahsBefore (هفتهٔ پیش)، هر کدام [شمارهٔ خواننده، آیه]، بیشترین اول.
+ * week، all، champion و weekReaders با صفحه است و فقط برای نسخهٔ اول برنامه مانده که شاید هنوز روی گوشی‌ای باز باشد.
+ */
 function board() {
   const cache = CacheService.getScriptCache()
-  const kept = cache.get('board')
+  const kept = cache.get(BOARD)
   if (kept) return JSON.parse(kept)
 
   const today = todayTime()
   const thisWeek = weekStart(today)
   const lastWeek = thisWeek - 7 * DAY
-  const sums = { all: {}, week: {}, before: {} }
+  const sums = { all: {}, week: {}, before: {}, ayahs: {}, ayahsBefore: {} }
   const active = {}
   const chart = {}
   for (let i = 13; i >= 0; i--) chart[toNumber(today - i * DAY)] = 0
   let pages = 0
-  for (const [day, n, p] of rows(daysSheet(), 4)) {
+  for (const [day, n, p, a] of rows(daysSheet(), 4)) {
     const time = toTime(day)
     pages += p
     if (day in chart) chart[day]++
     if (time >= thisWeek) active[n] = true
-    const add = (sum) => p > 0 && (sum[n] = (sum[n] || 0) + p)
-    add(sums.all)
-    if (time >= thisWeek) add(sums.week)
-    else if (time >= lastWeek) add(sums.before)
+    const add = (sum, amount) => amount > 0 && (sum[n] = (sum[n] || 0) + amount)
+    add(sums.all, p)
+    if (time >= thisWeek) {
+      add(sums.week, p)
+      add(sums.ayahs, a)
+    } else if (time >= lastWeek) {
+      add(sums.before, p)
+      add(sums.ayahsBefore, a)
+    }
   }
   const sorted = (sum) =>
     Object.keys(sum).map((n) => [Number(n), round(sum[n])]).sort((a, b) => b[1] - a[1] || a[0] - b[0])
@@ -158,9 +171,11 @@ function board() {
     champion: sorted(sums.before)[0] || null,
     week: sorted(sums.week),
     all: sorted(sums.all),
+    ayahs: sorted(sums.ayahs),
+    ayahsBefore: sorted(sums.ayahsBefore),
   }
   try {
-    cache.put('board', JSON.stringify(result), CACHE_SECONDS)
+    cache.put(BOARD, JSON.stringify(result), CACHE_SECONDS)
   } catch (error) {
     // خواننده‌ها آن‌قدر زیاد شده‌اند که در حافظهٔ موقت جا نمی‌شود؛ هر بار از نو حساب می‌شود.
   }
@@ -172,7 +187,19 @@ const rankOf = (list, pages) => list.filter((row) => row[1] > pages).length + 1
 
 function publicStats(all) {
   const top = (list) => list.slice(0, TOP).map(([n, p]) => [rankOf(list, p), n, p])
-  return Object.assign({}, all, { week: top(all.week), all: top(all.all) })
+  const { ayahs, ayahsBefore } = all
+  return {
+    readers: all.readers,
+    pages: all.pages,
+    weekReaders: all.weekReaders,
+    chart: all.chart,
+    champion: all.champion,
+    week: top(all.week),
+    all: top(all.all),
+    top: ayahs.slice(0, TOP_AYAHS).map((row) => [rankOf(ayahs, row[1]), row[1]]),
+    readersNow: ayahs.length,
+    lastTop: ayahsBefore.length ? ayahsBefore[0][1] : null,
+  }
 }
 
 function placeOf(n, all) {
@@ -188,5 +215,22 @@ function placeOf(n, all) {
       gap: ahead.length ? round(ahead[ahead.length - 1][1] - mine[1]) : 0,
     }
   }
-  return { n, week: place(all.week), all: place(all.all) }
+  const { ayahs, ayahsBefore } = all
+  const mine = ayahs.find((row) => row[0] === n)
+  const ahead = mine ? ayahs.filter((row) => row[1] > mine[1]) : []
+  return {
+    n,
+    week: place(all.week),
+    all: place(all.all),
+    ayah: mine
+      ? {
+          rank: ahead.length + 1,
+          of: ayahs.length,
+          ayahs: mine[1],
+          gap: ahead.length ? ahead[ahead.length - 1][1] - mine[1] : 0,
+          ties: ayahs.filter((row) => row[1] === mine[1]).length - 1,
+        }
+      : null,
+    wasFirst: ayahsBefore.some((row) => row[0] === n && row[1] === ayahsBefore[0][1]),
+  }
 }

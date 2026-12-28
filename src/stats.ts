@@ -11,7 +11,7 @@ const SERVER: string = import.meta.env.VITE_STATS ?? ''
 export const hasStats = !!SERVER
 
 const KEY = 'reading-stats'
-/** بیشتر از این، سرور هم نمی‌پذیرد. */
+/** این هفته و هفتهٔ پیش را می‌پوشاند؛ بیشتر از این را سرور هم نمی‌پذیرد. */
 const KEEP_DAYS = 14
 
 interface Saved {
@@ -22,36 +22,42 @@ interface Saved {
   sent: Record<string, number>
   /** آیه‌هایی که امروز شمرده شده‌اند؛ رفت‌وبرگشت روی یک صفحه دو بار حساب نمی‌شود. */
   today: { day: number; ayahs: string[] }
+  /** از این روز همهٔ خواندن‌ها در days مانده است. نسخهٔ اول روزهای فرستاده‌شده را پاک می‌کرد. */
+  since?: number
 }
 
-/** [رتبه، شمارهٔ خواننده، صفحه] */
-export type Row = [rank: number, reader: number, pages: number]
+export type Row = [rank: number, ayahs: number]
+/** جای این کاربر میان کسانی که این هفته خوانده‌اند */
 export interface Place {
   rank: number
   of: number
-  pages: number
-  /** چند صفحه تا نفر بالاتر مانده است */
+  ayahs: number
+  /** چند آیه تا هم‌رتبه شدن با نفر بالاتر مانده است */
   gap: number
+  /** چند نفر دیگر درست همین‌قدر خوانده‌اند */
+  ties: number
 }
 export interface Stats {
+  /** همهٔ کسانی که تا حالا آمده‌اند */
   readers: number
-  pages: number
-  weekReaders: number
   /** ۱۴ روز آخر: روز و تعداد نفر */
   chart: [day: number, readers: number][]
-  /** نفر اول هفتهٔ پیش */
-  champion: [reader: number, pages: number] | null
-  week: Row[]
-  all: Row[]
+  /** پنج نفر اول این هفته. تا server/stats.gs تازه منتشر نشود، این و سه فیلد بعدی در جواب نیست. */
+  top?: Row[]
+  /** کسانی که این هفته خوانده‌اند */
+  readersNow?: number
+  /** آیه‌های نفر اول هفتهٔ پیش */
+  lastTop?: number | null
 }
 export interface Answer {
   stats: Stats
-  me?: { n: number; week: Place | null; all: Place | null } | null
+  me?: { ayah?: Place | null; /** نفر اول هفتهٔ پیش بود */ wasFirst?: boolean } | null
 }
 
 const dayNumber = (time: number) => Number(new Date(time).toISOString().slice(0, 10).replaceAll('-', ''))
 /** روز به وقت تهران، مثل 20261228 */
-const dayBefore = (days: number) => dayNumber(Date.now() + 3.5 * 3_600_000 - days * 86_400_000)
+const TEHRAN = 3.5 * 3_600_000
+const dayBefore = (days: number) => dayNumber(Date.now() + TEHRAN - days * 86_400_000)
 
 function read(): Saved | undefined {
   try {
@@ -71,7 +77,9 @@ function update(change: (saved: Saved) => void) {
       days: {},
       sent: {},
       today: { day: 0, ayahs: [] },
+      since: 0,
     }
+    saved.since ??= dayBefore(0)
     change(saved)
     localStorage.setItem(KEY, JSON.stringify(saved))
   } catch {
@@ -95,6 +103,18 @@ export function countRead(surah: number, from: number, to: number) {
     }
   })
 }
+
+/** خواندنِ همین دستگاه در این هفته (۰) یا هفتهٔ پیش (۱)، از شنبه؛ اگر همهٔ آن هفته در گوشی نباشد، هیچ */
+export function weekRead(ago: 0 | 1) {
+  const saved = read()
+  const start = ((new Date(Date.now() + TEHRAN).getUTCDay() + 1) % 7) + ago * 7
+  if (!saved || (saved.since ?? dayBefore(0)) > dayBefore(start)) return
+  const all = Array.from({ length: 7 }, (_, i) => saved.days[dayBefore(start - i)]?.[1] ?? 0)
+  return { ayahs: all.reduce((sum, n) => sum + n, 0), days: all.filter(Boolean).length }
+}
+
+/** آیه‌هایی که امروز روی همین دستگاه شمرده شده‌اند */
+export const todayAyahs = () => read()?.days[dayBefore(0)]?.[1] ?? 0
 
 const unsent = (saved?: Saved) =>
   Object.entries(saved?.days ?? {}).filter(([day, [, ayahs]]) => saved!.sent[day] !== ayahs)
@@ -123,11 +143,6 @@ async function send(stats: boolean): Promise<Answer> {
   if (days.length)
     update((now) => {
       for (const [day, [, ayahs]] of days) now.sent[day] = ayahs
-      for (const day of Object.keys(now.days))
-        if (Number(day) < dayBefore(0) && now.sent[day] === now.days[day][1]) {
-          delete now.days[day]
-          delete now.sent[day]
-        }
     })
   return answer
 }
@@ -139,7 +154,7 @@ export function lastStats(): Answer | undefined {
   try {
     const answer: Answer | null = JSON.parse(localStorage.getItem(LAST) ?? 'null')
     // در آمار دیروز، «امروز» و «این هفته» دیگر درست نیست.
-    if (answer?.stats.chart.at(-1)?.[0] === dayBefore(0)) return answer
+    if (answer?.stats.top && answer.stats.chart.at(-1)?.[0] === dayBefore(0)) return answer
   } catch {
     // دادهٔ خراب یا حالت خصوصی مرورگر
   }
@@ -166,7 +181,11 @@ export function startStats() {
     if (!inApp)
       update((saved) => {
         saved.days[dayBefore(0)] ??= [0, 0]
-        for (const day of Object.keys(saved.days)) if (Number(day) < dayBefore(KEEP_DAYS)) delete saved.days[day]
+        for (const day of Object.keys(saved.days))
+          if (Number(day) < dayBefore(KEEP_DAYS)) {
+            delete saved.days[day]
+            delete saved.sent[day]
+          }
       })
     sync()
   }

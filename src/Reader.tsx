@@ -55,6 +55,8 @@ type Gesture = {
  * کمتر از زمان تندخوانی است تا فقط ورق زدنِ بی‌خواندن کنار برود.
  */
 const readTime = (page: Page) => Math.min(3000, page.lines.flat().length * 250)
+/** صفحه‌ای که ورق نخورده و برنامه همان‌جا بسته شده؛ نشانهٔ خواندنش ضعیف‌تر است، پس زمان بیشتری می‌خواهد. */
+const stayTime = (page: Page) => Math.max(5000, page.lines.flat().length * 500)
 
 const learned = (key: string) => {
   try {
@@ -232,9 +234,39 @@ function Pager(props: {
 
   /** این صفحه از کی جلوی خواننده است */
   const shownAt = useRef(0)
+  /** زمانی که این صفحه واقعاً روی گوشی پیدا بوده، بی مدتی که برنامه در پس‌زمینه بوده است */
+  const seen = useRef({ ms: 0, from: 0 })
+  const heard = useRef(false)
   useEffect(() => {
     shownAt.current = Date.now()
+    seen.current = { ms: 0, from: Date.now() }
+    heard.current = false
   }, [pos])
+  useEffect(() => {
+    // اگر خواننده وسط پخش ورق بزند، صدا همان لحظه قطع می‌شود؛ صفحهٔ تازه شنیده‌شده حساب نشود.
+    const timer = playing && setTimeout(() => (heard.current = true), 1000)
+    return () => clearTimeout(timer || undefined)
+  }, [playing, pos])
+  /** آخرین صفحهٔ هر نشست ورق نمی‌خورد؛ با بستن سوره یا بیرون رفتن از برنامه شمرده می‌شود. */
+  const countStay = useRef(() => {})
+  countStay.current = () => {
+    const ms = seen.current.ms + (document.hidden ? 0 : Date.now() - seen.current.from)
+    if (!onTitle && !heard.current && page.part === page.parts - 1 && ms >= stayTime(page)) countRead(surah, page.ayah, page.to)
+  }
+  // layout، تا فهرستی که بعد از بستن سوره می‌آید همین شمارش را ببیند.
+  useLayoutEffect(() => {
+    const onVisibility = () => {
+      if (document.hidden) seen.current.ms += Date.now() - seen.current.from
+      else seen.current.from = Date.now()
+      if (document.hidden) countStay.current()
+    }
+    // capture، تا پیش از فرستادن آمار در stats.ts شمرده شود.
+    document.addEventListener('visibilitychange', onVisibility, true)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility, true)
+      countStay.current()
+    }
+  }, [])
 
   const readOffset = () => new DOMMatrixReadOnly(getComputedStyle(track.current!).transform).m41
   const moveTrack = (x: number, ms = 0) => {
@@ -294,6 +326,7 @@ function Pager(props: {
 
   /** رفتن به آیهٔ دلخواه. جای خواندن با این ثبت نمی‌شود، چون شاید فقط سر زدن باشد؛ با اولین ورق زدن ثبت می‌شود. */
   const goTo = (ayah: number) => {
+    countStay.current()
     closeNote()
     setGloss((g) => ({ ...g, on: false }))
     setPos({ surah, ayah, word: 0 })

@@ -52,7 +52,7 @@ export function App() {
   if ('guide' in route) return <Guide topic={route.topic} onClose={close} />
   if ('changes' in route) return <ChangeLog onHelp={(topic) => go(`help/${topic}`)} onClose={close} />
   if ('marks' in route) return <Marks onOpen={(surah, ayah) => go(`${surah}/${ayah}`)} onClose={close} />
-  if ('ranking' in route) return <Ranking onClose={close} />
+  if ('ranking' in route) return <Ranking onRead={(surah, ayah) => go(`${surah}/${ayah}`)} onClose={close} />
   if ('about' in route)
     return <About key={route.surah} surah={route.surah} question={route.question} onRead={(ayah) => go(`${route.surah}/${ayah}`)} onClose={close} />
   return <Reader key={`${route.surah}/${route.ayah}`} surah={route.surah} startAyah={route.ayah}
