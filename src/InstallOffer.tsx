@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { android, apple, inApp, openOutside, standalone } from './outside'
 
 /** رویداد کروم و اج؛ هنوز در تعریف‌های TypeScript نیست. */
 interface InstallEvent extends Event {
@@ -57,16 +58,7 @@ addEventListener('appinstalled', () => {
   setReady('installed')
 })
 
-
-// آیپد خودش را مک معرفی می‌کند.
-const agent = navigator.userAgent
-const apple = /iPhone|iPad/.test(agent) || (/Mac/.test(agent) && navigator.maxTouchPoints > 1)
-const android = /Android/.test(agent)
 const phone = apple || android
-// لینکی که داخل تلگرام، اینستاگرام و مانند آن باز شود، آن‌جا نصب نمی‌شود.
-const inApp = android ? /; wv\)/.test(agent) : apple && !/Safari\//.test(agent)
-const standalone =
-  (navigator as { standalone?: boolean }).standalone || matchMedia('(display-mode: standalone)').matches
 
 /**
  * آیفون، فایرفاکس و مرورگر داخل برنامه‌ها رویداد نصب ندارند و کروم هم گاهی آن را نمی‌فرستد؛
@@ -79,8 +71,9 @@ const canInstall = () => (ready ? typeof ready === 'object' : byHand())
 export const useCanInstall = () => useSyncExternalStore(subscribe, canInstall)
 export const installLabel = phone ? 'نصب روی گوشی' : 'نصب روی کامپیوتر'
 
-/** اگر مرورگر پنجرهٔ نصب دارد همان را می‌آورد؛ وگرنه راه دستی را زیر گزینه نشان می‌دهد. */
+/** اگر مرورگر پنجرهٔ نصب دارد همان را می‌آورد؛ وگرنه راه دستی را زیر گزینه نشان می‌دهد. داخل تلگرام و مانند آن، صفحه را در مرورگر اصلی هم باز می‌کند. */
 export function install() {
+  if (inApp) openOutside()
   if (typeof ready !== 'object' || !ready) {
     closed = false
     help = true
@@ -97,7 +90,7 @@ function HowTo() {
   if (inApp)
     return (
       <p>
-        این‌جا نصب نمی‌شود. از منوی همین صفحه، آن را در {apple ? 'سافاری' : 'کروم'} باز کن و بعد دوباره «نصب روی گوشی» را بزن.
+        این‌جا نصب نمی‌شود. اگر صفحه خودش در مرورگر گوشی باز نشد، از منوی همین صفحه آن را در {apple ? 'سافاری' : 'کروم'} باز کن و آن‌جا «نصب روی گوشی» را بزن.
       </p>
     )
   // سافاری داخل بعضی برنامه‌ها خودش را از سافاری اصلی جدا نشان نمی‌دهد، ولی این گزینه را ندارد؛ جملهٔ آخر برای آن است.
@@ -124,7 +117,7 @@ function HowTo() {
     )
   return (
     <p>
-      منوی مرورگر را باز کن و «افزودن به صفحهٔ اصلی» یا <bdi>Add to Home screen</bdi> را انتخاب کن.
+      منوی مرورگر را باز کن و «افزودن به صفحهٔ اصلی» یا <bdi>Add to Home screen</bdi> را انتخاب کن. اگر این گزینه نبود، از همان منو صفحه را در کروم باز کن.
     </p>
   )
 }
