@@ -1604,10 +1604,11 @@ button {
 .where.off {
   opacity: 0;
 }
-/* فقط خود نوشته لمس می‌شود؛ کنارش مثل بقیهٔ صفحه جای ورق زدن است. */
+/* نوشته و کمی از دو طرفش لمس می‌شود؛ بیرون از آن مثل بقیهٔ صفحه جای ورق زدن است. */
 .where-button {
   min-width: 48px;
-  min-height: 48px;
+  min-height: 56px;
+  padding-inline: 1rem;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -1702,52 +1703,59 @@ button {
 .goto p:not(:empty) {
   margin-top: 0.5rem;
 }
-/* نشان کردن آیه، زیر «برو به آیه» */
-.goto .goto-mark {
-  padding: 0.5rem 1rem;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
+/* نشان کردن آیه، زیر «برو به آیه»؛ دکمه‌ها همهٔ پهنای کادر را می‌گیرند تا با یک لمس بخورند. */
+.goto-mark {
+  padding: 0.75rem 1rem 1rem;
   border-top: 1px solid var(--rule);
 }
 .goto-mark svg {
   flex: none;
-  width: 1.25rem;
-  height: 1.25rem;
+  width: 1.625rem;
+  height: 1.625rem;
   fill: none;
   stroke: var(--accent);
   stroke-width: 1.75;
   stroke-linejoin: round;
 }
-.goto-mark:has(.goto-mark-one[aria-pressed='true']) svg {
+.goto-mark-one[aria-pressed='true'] svg {
   fill: var(--accent);
 }
-.goto-mark span {
-  flex: none;
+.goto .goto-mark p {
+  margin: 0 0 0.5rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--ink);
 }
 .goto-mark div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(3.5rem, 1fr));
+  gap: 0.5rem;
 }
 .goto .goto-mark button {
-  padding-inline: 0;
+  height: 56px;
+  padding-inline: 0.5rem;
   color: var(--ink);
+  font-size: 1.25rem;
   font-weight: 400;
-  background: none;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  touch-action: manipulation;
 }
-.goto .goto-mark-one {
-  flex: 1;
-  text-align: start;
+.goto .goto-mark button:active {
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
 }
-.goto .goto-mark .goto-mark-n {
-  min-width: 40px;
-  border: 1px solid color-mix(in srgb, var(--ink) 28%, transparent);
+.goto .goto-mark .goto-mark-one {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  font-size: 1.125rem;
 }
-.goto .goto-mark .goto-mark-n[aria-pressed='true'] {
+.goto .goto-mark div button[aria-pressed='true'] {
   color: var(--bg);
   background: var(--accent);
-  border-color: var(--accent);
 }
 .where [lang='ar'] {
   font-size: 1.125rem;

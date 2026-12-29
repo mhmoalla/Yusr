@@ -89,20 +89,22 @@ export function GoTo(props: {
             {text && !ok && `این سوره ${fa(count)} آیه دارد.`}
           </p>
         </form>
-        <div className="goto-mark">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M7 4.5h10v15l-5-4-5 4z" />
-          </svg>
+        {/* فوکوس از جای شماره نمی‌رود تا صفحه‌کلید وسط لمس بسته نشود و لمس هدر نرود. */}
+        <div className="goto-mark" onMouseDown={(e) => e.preventDefault()}>
           {from === to ? (
             <button type="button" className="goto-mark-one" aria-pressed={isMarked(from)} onClick={() => mark(from)}>
+              <MarkIcon />
               {isMarked(from) ? 'برداشتن نشان این آیه' : 'نشان کردن این آیه'}
             </button>
           ) : (
             <>
-              <span id="goto-mark-label">نشان کردن</span>
+              <p id="goto-mark-label">
+                <MarkIcon />
+                نشان کردن آیهٔ
+              </p>
               <div role="group" aria-labelledby="goto-mark-label">
                 {Array.from({ length: to - from + 1 }, (_, i) => from + i).map((n) => (
-                  <button key={n} type="button" className="goto-mark-n" aria-pressed={isMarked(n)} onClick={() => mark(n)}>
+                  <button key={n} type="button" aria-pressed={isMarked(n)} onClick={() => mark(n)}>
                     {fa(n)}
                   </button>
                 ))}
@@ -112,5 +114,13 @@ export function GoTo(props: {
         </div>
       </dialog>
     </>
+  )
+}
+
+function MarkIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M7 4.5h10v15l-5-4-5 4z" />
+    </svg>
   )
 }
