@@ -595,6 +595,11 @@ button {
   color: var(--soft);
   text-wrap: pretty;
 }
+.install-chrome {
+  min-height: 44px;
+  color: var(--accent);
+  font-weight: 600;
+}
 .install-help ol {
   padding-inline-start: 1.25rem;
   list-style: persian;

@@ -17,20 +17,32 @@ const messenger = 'TelegramWebviewProxy' in window || 'EitaaWebviewProxy' in win
 // مرورگر داخل برنامه‌ها در اندروید نه اعلان دارد نه اشتراک‌گذاری؛ کروم واقعی هر دو را دارد (فقط در https).
 const bareChrome = /Chrome\//.test(agent) && isSecureContext && !('Notification' in window) && !('share' in navigator)
 
+/**
+ * کروم گوگل، نه مرورگرهایی که از روی آن ساخته شده‌اند؛ بعضی از آن‌ها رویداد نصب را هرگز نمی‌فرستند.
+ * کروم تا نسخهٔ ۸۹ نام خودش را در userAgentData ندارد؛ آن‌جا از شکل userAgent شناخته می‌شود.
+ */
+const brands = (navigator as { userAgentData?: { brands: { brand: string }[] } }).userAgentData?.brands
+export const chrome = brands
+  ? brands.some(({ brand }) => brand === 'Google Chrome')
+  : Number(/like Gecko\) Chrome\/(\d+)[\d.]* (?:Mobile )?Safari\/[\d.]+$/.exec(agent)?.[1] ?? 99) < 90
+
 export const inApp =
   !standalone &&
   ((android && (messenger || bareChrome || /; wv\)/.test(agent))) || (apple && (messenger || !/Safari\//.test(agent))))
 
 const MARK = 'outside'
 const TRIED = 'outside-tried'
+const FOR_INSTALL = 'install'
+/** کاربر برای نصب از مرورگر دیگری به این‌جا فرستاده شده است. */
+export const cameToInstall = new URLSearchParams(location.search).get(MARK) === FOR_INSTALL
 
-/** همین صفحه را در مرورگر اصلی باز می‌کند. اگر برنامه اجازه ندهد، هیچ اتفاقی نمی‌افتد و خبری هم نمی‌رسد. */
-export function openOutside() {
+/** همین صفحه را در مرورگر اصلی، یا با inChrome در خود کروم، باز می‌کند. اگر برنامه اجازه ندهد، هیچ اتفاقی نمی‌افتد و خبری هم نمی‌رسد. */
+export function openOutside(inChrome = false) {
   const { protocol, host, pathname, hash } = location
-  const address = `${host}${pathname}?${MARK}${hash}`
+  const address = `${host}${pathname}?${MARK}${inChrome ? `=${FOR_INSTALL}` : ''}${hash}`
   const link = apple
     ? `x-safari-${protocol}//${address}`
-    : `intent://${address}#Intent;scheme=${protocol.slice(0, -1)};action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;end`
+    : `intent://${address}#Intent;scheme=${protocol.slice(0, -1)};action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;${inChrome ? 'package=com.android.chrome;' : ''}end`
   // در قاب پنهان، تا اگر برنامه این نوع لینک را نشناسد، صفحهٔ خطا جای قرآن را نگیرد.
   const frame = document.createElement('iframe')
   frame.hidden = true

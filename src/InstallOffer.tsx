@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
-import { android, apple, inApp, openOutside, standalone } from './outside'
+import { readMarks } from './markedAyahs'
+import { android, apple, cameToInstall, chrome, inApp, openOutside, standalone } from './outside'
 
 /** رویداد کروم و اج؛ هنوز در تعریف‌های TypeScript نیست. */
 interface InstallEvent extends Event {
@@ -29,9 +30,20 @@ const save = (key: string) => {
 // 'installing' یعنی کاربر نصب را پذیرفته و هنوز تمام نشده؛ 'installed' یعنی همین حالا تمام شد و باید خبرش داده شود.
 let ready: InstallEvent | 'installing' | 'installed' | null = null
 /** پیشنهاد صفحهٔ اول بسته است؛ گزینهٔ منو (HomeMenu.tsx) دوباره بازش می‌کند. */
-let closed = saved(CLOSED)
+let closed = saved(CLOSED) && !cameToInstall
 /** راه دستی زیر گزینه باز است. */
 let help = false
+/**
+ * کاربر نصب را زده و رویداد هنوز نرسیده است؛ در گوشی کند دیر می‌آید.
+ * مرورگر پنجرهٔ نصب را فقط تا ۵ ثانیه بعد از لمس باز می‌کند، پس بیشتر از این صبر کردن فایده ندارد.
+ */
+let waiting = 0
+let waited = false
+const PATIENCE = 4000
+const stopWaiting = () => {
+  clearTimeout(waiting)
+  waiting = 0
+}
 
 const listeners = new Set<() => void>()
 let version = 0
@@ -51,10 +63,14 @@ const setReady = (e: typeof ready) => {
 }
 addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault()
+  const asked = waiting
+  stopWaiting()
   setReady(e as InstallEvent)
+  if (asked) install()
 })
 addEventListener('appinstalled', () => {
   save(INSTALLED)
+  help = false
   setReady('installed')
 })
 
@@ -71,22 +87,39 @@ const canInstall = () => (ready ? typeof ready === 'object' : byHand())
 export const useCanInstall = () => useSyncExternalStore(subscribe, canInstall)
 export const installLabel = phone ? 'نصب روی گوشی' : 'نصب روی کامپیوتر'
 
-/** اگر مرورگر پنجرهٔ نصب دارد همان را می‌آورد؛ وگرنه راه دستی را زیر گزینه نشان می‌دهد. داخل تلگرام و مانند آن، صفحه را در مرورگر اصلی هم باز می‌کند. */
+/** اگر مرورگر پنجرهٔ نصب دارد همان را می‌آورد، و اگر هنوز آماده نیست کمی صبر می‌کند؛ وگرنه راه دستی را زیر گزینه نشان می‌دهد. داخل تلگرام و مانند آن، صفحه را در مرورگر اصلی هم باز می‌کند. */
 export function install() {
+  if (waiting) return
   if (inApp) openOutside()
   if (typeof ready !== 'object' || !ready) {
     closed = false
-    help = true
+    if (android && !inApp && !waited && 'onbeforeinstallprompt' in window) {
+      waited = true
+      waiting = window.setTimeout(() => {
+        waiting = 0
+        help = true
+        changed()
+      }, PATIENCE)
+    } else help = true
     return changed()
   }
   // هر رویداد فقط یک بار به کار می‌آید؛ اگر کاربر نپذیرد، در گوشی راه دستی می‌ماند.
   const event = ready
   const cancel = () => ready === 'installing' && setReady(null)
+  help = false
   setReady('installing')
-  event.prompt().then(({ outcome }) => outcome === 'accepted' || cancel(), cancel)
+  event.prompt().then(
+    ({ outcome }) => outcome === 'accepted' || cancel(),
+    () => {
+      help = true
+      cancel()
+    },
+  )
 }
 
 function HowTo() {
+  // کروم رویداد نصب را به تازه‌وارد شاید تا نیم دقیقه نفرستد؛ وقتی رسید، راه دستی دیگر لازم نیست.
+  if (ready) return <p>نصب آماده شد. حالا «{installLabel}» را بزن.</p>
   if (inApp)
     return (
       <p>
@@ -115,10 +148,23 @@ function HowTo() {
         <p>اگر این گزینه نبود، صفحه را در سافاری باز کن.</p>
       </>
     )
+  if (chrome)
+    return (
+      <p>
+        نیم دقیقه در همین صفحه بمان تا نصب آماده شود. اگر نشد، منوی <bdi>⋮</bdi> کروم را باز کن و «افزودن به صفحهٔ اصلی» یا <bdi>Add to Home screen</bdi> را بزن. در پنجرهٔ ناشناس نصب نمی‌شود.
+      </p>
+    )
   return (
-    <p>
-      منوی مرورگر را باز کن و «افزودن به صفحهٔ اصلی» یا <bdi>Add to Home screen</bdi> را انتخاب کن. اگر این گزینه نبود، از همان منو صفحه را در کروم باز کن.
-    </p>
+    <>
+      <p>پنجرهٔ نصب در این مرورگر باز نشد. صفحه را در کروم باز کن و آن‌جا «{installLabel}» را بزن.</p>
+      <button type="button" className="install-chrome" onClick={() => openOutside(true)}>
+        باز کردن در کروم
+      </button>
+      {readMarks().length > 0 && <p>آیه‌های نشان‌شده در همین مرورگر می‌مانند و به کروم نمی‌روند.</p>}
+      <p>
+        اگر کروم نداری، از منوی همین مرورگر «افزودن به صفحهٔ اصلی» یا <bdi>Add to Home screen</bdi> را بزن.
+      </p>
+    </>
   )
 }
 
@@ -152,14 +198,15 @@ export function InstallOffer() {
     )
   if (closed || !canInstall()) return null
 
-  const helping = help && !ready
+  const helping = help
   const toggle = () => {
-    if (!helping) return install()
+    if (!helping || ready) return install()
     help = false
     changed()
   }
   const close = () => {
     closed = true
+    stopWaiting()
     help = false
     save(CLOSED)
     changed()
@@ -171,7 +218,7 @@ export function InstallOffer() {
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14" />
         </svg>
-        <span>{installLabel}</span>
+        <span aria-live="polite">{waiting ? 'کمی صبر کن…' : installLabel}</span>
       </button>
       <CloseButton label="بستن پیشنهاد نصب" onClick={close} />
       {helping && (
