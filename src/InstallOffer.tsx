@@ -1,7 +1,6 @@
-import { useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { readMarks } from './markedAyahs'
 import { android, apple, cameToInstall, chrome, inApp, openOutside, standalone } from './outside'
-import { fa } from './quran'
 
 /** رویداد کروم و اج؛ هنوز در تعریف‌های TypeScript نیست. */
 interface InstallEvent extends Event {
@@ -9,13 +8,24 @@ interface InstallEvent extends Event {
 }
 
 const CLOSED = 'install-closed'
+/** از این مرورگر نصب شده است؛ بعد از پاک کردن برنامه هم می‌ماند، تا وقتی معلوم شود دیگر نیست. */
 const INSTALLED = 'install-done'
+/** گوشی خودش یک بار نصب بودن را تأیید کرده؛ پس اگر بعداً بگوید نیست، واقعاً پاک شده است. */
+const CONFIRMED = 'install-confirmed'
 
 const saved = (key: string) => {
   try {
     return localStorage.getItem(key) === '1'
   } catch {
     return false
+  }
+}
+const forget = () => {
+  try {
+    localStorage.removeItem(INSTALLED)
+    localStorage.removeItem(CONFIRMED)
+  } catch {
+    // حالت خصوصی مرورگر: چیزی هم ذخیره نشده بود
   }
 }
 const save = (key: string) => {
@@ -36,16 +46,18 @@ let closed = (saved(CLOSED) || saved(INSTALLED)) && !cameToInstall
 /** راه دستی زیر گزینه باز است. */
 let help = false
 /**
- * برنامه همین حالا روی این گوشی نصب است (related_applications در manifest؛ فقط کروم اندروید).
- * INSTALLED این را نمی‌گوید: بعد از پاک کردن برنامه هم در مرورگر می‌ماند و فقط پیشنهاد صفحهٔ اول را بسته نگه می‌دارد.
+ * تا جایی که می‌دانیم، برنامه همین حالا روی این گوشی نصب است: یا گوشی گفته (related_applications در manifest؛ فقط کروم اندروید)،
+ * یا پایان نصب به همین مرورگر خبر داده شده است.
  */
-let already = false
+let already = saved(INSTALLED)
 /** کاربر نصب را زده و رویداد هنوز نرسیده است؛ صفحه می‌گوید نصب دارد آماده می‌شود. */
 let waiting = 0
 const stopWaiting = () => {
   clearTimeout(waiting)
   waiting = 0
 }
+/** نوار در مدت همین انتظار، از اول تا آخر مرحلهٔ «آماده شدن» می‌رود. */
+let waitFor = 0
 /** کروم رویداد نصب را به تازه‌وارد تا ۳۰ ثانیه ماندن در صفحه نمی‌فرستد؛ مرورگرهای دیگر این شرط را ندارند. */
 const patience = () => Math.max(6000, chrome ? 36_000 - performance.now() : 0)
 /** ذخیرهٔ سوره‌ها بعد از نصب، از scripts/sw.js؛ over یعنی دیگر ادامه نمی‌دهد، حتی اگر کامل نشده باشد. */
@@ -71,7 +83,11 @@ const setReady = (e: typeof ready) => {
 }
 addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault()
-  already = false
+  // در کامپیوتر یعنی برنامه پاک شده. در گوشی نه: اگر فقط میان‌بر ساخته شده باشد، کروم آن را نصب حساب نمی‌کند.
+  if (!phone) {
+    forget()
+    already = false
+  }
   const asked = waiting
   stopWaiting()
   // مرورگر پنجرهٔ نصب را فقط تا چند ثانیه بعد از لمس باز می‌کند؛ اگر گذشته باشد، صفحه می‌گوید دوباره بزن.
@@ -84,6 +100,7 @@ addEventListener('appinstalled', () => {
   already = true
   help = false
   setReady('installed')
+  setTimeout(checkInstalled, 5000)
 })
 
 navigator.serviceWorker?.addEventListener('message', ({ data }) => {
@@ -100,31 +117,42 @@ const phone = apple || android
  */
 const byHand = () => phone && !standalone && !already
 
-/** نصب بودن را از خود گوشی می‌پرسد. مرورگری که این را بلد نیست، نصب‌نشده حساب می‌شود تا گزینهٔ نصب گم نشود. */
+/**
+ * نصب بودن را از خود گوشی می‌پرسد. جواب «نه» به‌تنهایی کافی نیست: گاهی کروم فقط میان‌بر می‌سازد و آن را نمی‌شمارد.
+ * پس «نه» را فقط وقتی می‌پذیریم که قبلاً یک بار «بله» گفته باشد.
+ */
 function checkInstalled() {
   const { getInstalledRelatedApps } = navigator as { getInstalledRelatedApps?: () => Promise<unknown[]> }
   if (!phone || standalone) return
   getInstalledRelatedApps?.call(navigator).then(
     (apps) => {
-      if (already === apps.length > 0) return
-      already = !already
+      const now = apps.length > 0
+      if (now) {
+        save(INSTALLED)
+        save(CONFIRMED)
+      } else if (saved(CONFIRMED)) forget()
+      else return
+      if (already === now) return
+      already = now
       if (already && waiting) giveUp()
       else changed()
     },
     () => {},
   )
 }
+// برنامهٔ نصب‌شده و کروم یک حافظه دارند؛ باز شدن برنامه خودش یعنی نصب است.
+if (standalone && android) save(INSTALLED)
 checkInstalled()
 // کاربر شاید همین حالا رفته و برنامه را پاک کرده باشد.
 document.addEventListener('visibilitychange', () => document.hidden || checkInstalled())
 
-const canInstall = () => (ready ? typeof ready === 'object' : byHand())
+const canInstall = () => !already && (ready ? typeof ready === 'object' : byHand())
 /**
  * برای منوی صفحهٔ اول: پیشنهاد را که ببندند، نصب از آن‌جا در دسترس می‌ماند.
  * اگر برنامه نصب است، به‌جای نصب همین را می‌گوید؛ وگرنه کسی که فقط آیکن را برداشته نمی‌فهمد چرا گزینه نیست.
  */
 const menuItem = () =>
-  canInstall() ? 'install' : phone && !standalone && already && (!ready || ready === 'installed') ? 'installed' : null
+  canInstall() ? 'install' : phone && !standalone && already && (typeof ready === 'object' || ready === 'installed') ? 'installed' : null
 export const useInstallItem = () => useSyncExternalStore(subscribe, menuItem)
 export const installLabel = phone ? 'نصب روی گوشی' : 'نصب روی کامپیوتر'
 export const installedLabel = 'برنامه نصب است'
@@ -136,7 +164,8 @@ const giveUp = () => {
 }
 
 function prepare() {
-  waiting = window.setTimeout(giveUp, patience())
+  waitFor = patience()
+  waiting = window.setTimeout(giveUp, waitFor)
   checkInstalled()
 }
 
@@ -145,7 +174,7 @@ export function install() {
   if (waiting) return
   if (inApp) openOutside()
   closed = false
-  if (typeof ready !== 'object' || !ready) {
+  if (already || typeof ready !== 'object' || !ready) {
     help = false
     if (android && !inApp && !already && 'onbeforeinstallprompt' in window) prepare()
     else help = true
@@ -174,11 +203,17 @@ export function install() {
   )
 }
 
+/** کاربر می‌گوید برنامه روی گوشی نیست. */
+function installAgain() {
+  forget()
+  already = false
+  install()
+}
+
 // از مرورگر دیگری برای نصب آمده است؛ لازم نیست دوباره بزند تا آماده شدن شروع شود.
 if (cameToInstall && android && !standalone) install()
 
 function HowTo() {
-  if (ready) return <p>نصب آماده شد. حالا «{installLabel}» را بزن.</p>
   if (inApp)
     return (
       <p>
@@ -205,6 +240,15 @@ function HowTo() {
           </li>
         </ol>
         <p>اگر این گزینه نبود، صفحه را در سافاری باز کن.</p>
+      </>
+    )
+  if (already && !saved(CONFIRMED))
+    return (
+      <>
+        <p>آیکن «قرآن یُسر» در صفحه یا فهرست برنامه‌های گوشی است.</p>
+        <button type="button" className="install-chrome" onClick={installAgain}>
+          پیدایش نکردم؛ دوباره نصب کن
+        </button>
       </>
     )
   if (already)
@@ -252,24 +296,29 @@ const Spinner = () => (
 
 /** با «صرفه‌جویی در داده» سوره‌ها یک‌جا ذخیره نمی‌شوند (offline.ts). */
 const savesAll = !(navigator as { connection?: { saveData?: boolean } }).connection?.saveData
-const steps = ['آماده شدن', 'نصب', ...(savesAll ? ['ذخیرهٔ سوره‌ها'] : [])]
 
 /**
- * نوار مرحله‌ها. مرورگر درصد آماده شدن و نصب را نمی‌گوید؛ پس آن دو فقط «در جریان» یا «تمام» اند و درصد ساختگی ندارند.
- * درصد ذخیرهٔ سوره‌ها واقعی است.
+ * یک خط پیوسته برای هر سه مرحله، با نام مرحلهٔ فعلی زیر آن.
+ * مرورگر درصد آماده شدن و نصب را نمی‌گوید؛ آن دو با زمان جلو می‌روند و تا تمام نشوند به آخر سهم خودشان نمی‌رسند.
+ * درصد ذخیرهٔ سوره‌ها واقعی است و بیشترِ خط سهم آن است.
  */
-function Steps({ at, percent }: { at: number; percent?: number }) {
+const READY = savesAll ? 20 : 50
+const DONE = savesAll ? 40 : 100
+
+function Progress({ name, to, time = 300 }: { name: string; to: number; time?: number }) {
+  // از صفر شروع می‌شود تا حرکتش دیده شود.
+  const [started, setStarted] = useState(false)
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setStarted(true))
+    return () => cancelAnimationFrame(frame)
+  }, [])
   return (
-    <ol className="install-steps">
-      {steps.map((name, i) => (
-        <li key={name} data-state={i < at ? 'done' : i > at ? undefined : percent === undefined ? 'running' : 'measured'} aria-current={i === at ? 'step' : undefined}>
-          <span>
-            <span style={i === at && percent !== undefined ? { width: `${percent}%` } : undefined} />
-          </span>
-          {name}
-        </li>
-      ))}
-    </ol>
+    <div className="install-progress">
+      <div role="progressbar" aria-label="پیشرفت نصب" aria-valuetext={name}>
+        <span style={{ width: `${started ? to : 0}%`, transitionDuration: `${time}ms` }} />
+      </div>
+      {name}
+    </div>
   )
 }
 
@@ -290,20 +339,7 @@ export function InstallOffer() {
           برنامه نصب شد.
         </span>
         <CloseButton label="بستن پیام نصب" onClick={() => setReady(null)} />
-        {saving && savesAll && <Steps at={saving.percent < 100 ? 2 : 3} percent={saving.percent} />}
-        <div className="install-help">
-          {saving && savesAll && (
-            // با هر درصد دوباره خوانده نشود.
-            <p aria-live="off">
-              {busy
-                ? `${fa(saving.percent)}٪ از سوره‌ها برای خواندن بدون اینترنت ذخیره شد. لازم نیست منتظر بمانی؛ خود برنامه ادامه می‌دهد.`
-                : saving.percent < 100
-                  ? 'بقیهٔ سوره‌ها با باز کردن برنامه ذخیره می‌شود.'
-                  : 'همهٔ سوره‌ها ذخیره شد و بدون اینترنت هم باز می‌شود.'}
-            </p>
-          )}
-          {android && <p>آیکن «قرآن یُسر» در صفحهٔ اول یا فهرست برنامه‌های گوشی است.</p>}
-        </div>
+        {busy && savesAll && <Progress key="progress" name="ذخیرهٔ سوره‌ها" to={DONE + ((100 - DONE) * saving!.percent) / 100} />}
       </div>
     )
   }
@@ -312,36 +348,40 @@ export function InstallOffer() {
       <div className="install" role="status" aria-busy="true">
         <span className="install-button">
           <Spinner />
-          منتظر تأیید تو…
+          {installLabel}
         </span>
-        <Steps at={1} />
-        <p className="install-help">در پنجره‌ای که مرورگر باز کرده، نصب را بزن.</p>
+        <Progress key="progress" name="نصب" to={READY} />
       </div>
     )
-  if (ready === 'installing' || ready === 'stalled') {
-    const busy = ready === 'installing'
+  if (ready === 'installing')
     return (
-      <div className="install" role="status" aria-busy={busy}>
+      <div className="install" role="status" aria-busy="true">
         <span className="install-button">
-          {busy && <Spinner />}
-          {busy ? 'در حال نصب…' : 'خبری از پایان نصب نرسید.'}
+          <Spinner />
+          {installLabel}
         </span>
         <CloseButton label="بستن پیام نصب" onClick={() => setReady(null)} />
-        {busy && <Steps at={1} />}
+        <Progress key="progress" name="نصب" to={DONE - 2} time={20_000} />
+      </div>
+    )
+  if (ready === 'stalled')
+    return (
+      <div className="install" role="status">
+        <span className="install-button">خبری از پایان نصب نرسید.</span>
+        <CloseButton label="بستن پیام نصب" onClick={() => setReady(null)} />
         <p className="install-help">
-          {busy
-            ? 'تمام که شد، همین‌جا خبر می‌دهیم.'
-            : 'فهرست برنامه‌های گوشی را نگاه کن. اگر «قرآن یُسر» آن‌جا نبود، این صفحه را دوباره باز کن و نصب را بزن.'}
+          فهرست برنامه‌های گوشی را نگاه کن. اگر «قرآن یُسر» آن‌جا نبود، این صفحه را دوباره باز کن و نصب را بزن.
         </p>
       </div>
     )
-  }
   // اگر کاربر نصب را زده و معلوم شده از قبل نصب است، جوابش را می‌بیند.
   if (closed || !(canInstall() || (help && already))) return null
 
-  const helping = help
+  /** نصب دیر آماده شد و مرورگر برای باز کردن پنجره یک لمس تازه می‌خواهد. */
+  const tapAgain = help && !already && !!ready
+  const helping = help && !tapAgain
   const toggle = () => {
-    if (!helping || ready) return install()
+    if (!helping) return install()
     help = false
     changed()
   }
@@ -363,11 +403,11 @@ export function InstallOffer() {
             <path d={already ? 'm5 12.5 4.5 4.5L19 7.5' : 'M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14'} />
           </svg>
         )}
-        <span aria-live="polite">{waiting ? 'در حال آماده کردن نصب…' : already ? installedLabel : installLabel}</span>
+        <span aria-live="polite">{tapAgain ? 'آماده شد؛ برای نصب بزن' : already ? installedLabel : installLabel}</span>
       </button>
       <CloseButton label="بستن پیشنهاد نصب" onClick={close} />
-      {(!!waiting || (helping && ready)) && <Steps at={ready ? 1 : 0} percent={ready ? 0 : undefined} />}
-      {!!waiting && <p className="install-help">شاید تا نیم دقیقه طول بکشد. همین صفحه را باز نگه دار.</p>}
+      {!!waiting && <Progress key="progress" name="آماده شدن" to={READY - 1} time={waitFor} />}
+      {tapAgain && <Progress key="progress" name="نصب" to={READY} />}
       {helping && (
         <div className="install-help" role="status">
           <HowTo />
