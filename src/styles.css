@@ -595,6 +595,14 @@ button {
   color: var(--soft);
   text-wrap: pretty;
 }
+.install-spinner {
+  animation: spin 1s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
 .install-chrome {
   min-height: 44px;
   color: var(--accent);

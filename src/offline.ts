@@ -34,8 +34,8 @@ const CHECK_EVERY = 60_000
 /** صفحهٔ اول وقتی عوض می‌شود که این‌قدر به آن دست نخورده باشد؛ وگرنه لمس کاربر گم می‌شود. */
 const CALM = 1500
 
-/** کاری که با بارگذاری دوباره از دست می‌رود: جست‌وجو، منوی باز، متن تمام‌صفحه، پخش صدا */
-const BUSY = '.search button, .search input:focus, .theme-backdrop, .full.on, dialog[open], .listen[data-state="on"], .listen[data-state="loading"]'
+/** کاری که با بارگذاری دوباره از دست می‌رود: آماده شدن نصب، جست‌وجو، منوی باز، متن تمام‌صفحه، پخش صدا */
+const BUSY = '.install[aria-busy="true"], .search button, .search input:focus, .theme-backdrop, .full.on, dialog[open], .listen[data-state="on"], .listen[data-state="loading"]'
 
 /** نسخهٔ تازه آماده است، ولی این صفحه هنوز نسخهٔ قبلی است. */
 let stale = false
