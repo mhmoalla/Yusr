@@ -1,8 +1,8 @@
 import { useRef, useState } from 'react'
-import { installLabel, useCanInstall } from './InstallOffer'
+import { installedLabel, installLabel, useInstallItem } from './InstallOffer'
 import { hasStats } from './stats'
 
-/** منوی گوشهٔ بالا سمت راست صفحهٔ اول: آیه‌های نشان‌شده، رتبه‌بندی، راهنما، آخرین تغییرات و تا وقتی نصب نشده، نصب. */
+/** منوی گوشهٔ بالا سمت راست صفحهٔ اول: آیه‌های نشان‌شده، رتبه‌بندی، راهنما، آخرین تغییرات و نصب؛ اگر برنامه نصب است، به‌جای نصب همین را می‌گوید. */
 export function HomeMenu({ onMarks, onRanking, onGuide, onChanges, onInstall }: {
   onMarks: () => void
   onRanking: () => void
@@ -10,7 +10,7 @@ export function HomeMenu({ onMarks, onRanking, onGuide, onChanges, onInstall }: 
   onChanges: () => void
   onInstall: () => void
 }) {
-  const canInstall = useCanInstall()
+  const item = useInstallItem()
   const [open, setOpen] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
 
@@ -59,12 +59,12 @@ export function HomeMenu({ onMarks, onRanking, onGuide, onChanges, onInstall }: 
               </svg>
               آخرین تغییرات
             </button>
-            {canInstall && (
+            {item && (
               <button type="button" className="theme" onClick={() => { close(); onInstall() }}>
                 <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14" />
+                  <path d={item === 'install' ? 'M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14' : 'm5 12.5 4.5 4.5L19 7.5'} />
                 </svg>
-                {installLabel}
+                {item === 'install' ? installLabel : installedLabel}
               </button>
             )}
           </nav>

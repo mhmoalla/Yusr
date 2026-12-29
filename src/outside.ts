@@ -8,7 +8,8 @@ import { readMarkNotes, readMarks } from './markedAyahs'
 // آیپد خودش را مک معرفی می‌کند.
 const agent = navigator.userAgent
 export const apple = /iPhone|iPad/.test(agent) || (/Mac/.test(agent) && navigator.maxTouchPoints > 1)
-export const android = /Android/.test(agent)
+// کروم گوشی با «نسخهٔ دسکتاپ» خودش را لینوکس معرفی می‌کند.
+export const android = /Android/.test(agent) || (/Linux/.test(agent) && navigator.maxTouchPoints > 0)
 export const standalone =
   !!(navigator as { standalone?: boolean }).standalone || matchMedia('(display-mode: standalone)').matches
 

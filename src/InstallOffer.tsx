@@ -119,9 +119,15 @@ checkInstalled()
 document.addEventListener('visibilitychange', () => document.hidden || checkInstalled())
 
 const canInstall = () => (ready ? typeof ready === 'object' : byHand())
-/** برای منوی صفحهٔ اول: پیشنهاد را که ببندند، نصب از آن‌جا در دسترس می‌ماند. */
-export const useCanInstall = () => useSyncExternalStore(subscribe, canInstall)
+/**
+ * برای منوی صفحهٔ اول: پیشنهاد را که ببندند، نصب از آن‌جا در دسترس می‌ماند.
+ * اگر برنامه نصب است، به‌جای نصب همین را می‌گوید؛ وگرنه کسی که فقط آیکن را برداشته نمی‌فهمد چرا گزینه نیست.
+ */
+const menuItem = () =>
+  canInstall() ? 'install' : phone && !standalone && already && (!ready || ready === 'installed') ? 'installed' : null
+export const useInstallItem = () => useSyncExternalStore(subscribe, menuItem)
 export const installLabel = phone ? 'نصب روی گوشی' : 'نصب روی کامپیوتر'
+export const installedLabel = 'برنامه نصب است'
 
 const giveUp = () => {
   stopWaiting()
@@ -141,7 +147,7 @@ export function install() {
   closed = false
   if (typeof ready !== 'object' || !ready) {
     help = false
-    if (android && !inApp && 'onbeforeinstallprompt' in window) prepare()
+    if (android && !inApp && !already && 'onbeforeinstallprompt' in window) prepare()
     else help = true
     return changed()
   }
@@ -201,7 +207,13 @@ function HowTo() {
         <p>اگر این گزینه نبود، صفحه را در سافاری باز کن.</p>
       </>
     )
-  if (already) return <p>برنامه از قبل روی این گوشی نصب است. آیکن «قرآن یُسر» را در فهرست برنامه‌های گوشی پیدا کن.</p>
+  if (already)
+    return (
+      <>
+        <p>شاید فقط آیکنش از صفحهٔ گوشی برداشته شده باشد. در فهرست همهٔ برنامه‌های گوشی «قرآن یُسر» را پیدا کن و آیکنش را به صفحه بکش.</p>
+        <p>برای نصب دوباره، اول از تنظیمات گوشی، بخش برنامه‌ها، «قرآن یُسر» را حذف کن. به این صفحه که برگردی، گزینهٔ نصب در منو هست.</p>
+      </>
+    )
   if (cameToInstall)
     return (
       <p>
@@ -337,7 +349,7 @@ export function InstallOffer() {
     closed = true
     stopWaiting()
     help = false
-    save(CLOSED)
+    if (!already) save(CLOSED)
     changed()
   }
 
@@ -348,10 +360,10 @@ export function InstallOffer() {
           <Spinner />
         ) : (
           <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14" />
+            <path d={already ? 'm5 12.5 4.5 4.5L19 7.5' : 'M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14'} />
           </svg>
         )}
-        <span aria-live="polite">{waiting ? 'در حال آماده کردن نصب…' : installLabel}</span>
+        <span aria-live="polite">{waiting ? 'در حال آماده کردن نصب…' : already ? installedLabel : installLabel}</span>
       </button>
       <CloseButton label="بستن پیشنهاد نصب" onClick={close} />
       {(!!waiting || (helping && ready)) && <Steps at={ready ? 1 : 0} percent={ready ? 0 : undefined} />}
