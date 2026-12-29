@@ -595,6 +595,51 @@ button {
   color: var(--soft);
   text-wrap: pretty;
 }
+.install-steps {
+  grid-column: 1 / -1;
+  padding: 0.25rem 1rem 0.5rem;
+  display: flex;
+  gap: 0.375rem;
+  list-style: none;
+  font-size: 0.8125rem;
+  color: var(--soft);
+}
+.install-steps li {
+  flex: 1;
+}
+.install-steps [aria-current] {
+  color: inherit;
+  font-weight: 600;
+}
+.install-steps li > span {
+  height: 4px;
+  margin-bottom: 0.25rem;
+  display: block;
+  overflow: hidden;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.install-steps li > span > span {
+  width: 0;
+  height: 100%;
+  display: block;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 0.3s ease-out;
+}
+.install-steps [data-state='done'] > span > span {
+  width: 100%;
+}
+/* درصدش معلوم نیست؛ فقط نشان می‌دهد که در جریان است. */
+.install-steps [data-state='running'] > span > span {
+  width: 40%;
+  animation: passing 1.4s ease-in-out infinite alternate;
+}
+@keyframes passing {
+  to {
+    margin-inline-start: 60%;
+  }
+}
 .install-spinner {
   animation: spin 1s linear infinite;
 }

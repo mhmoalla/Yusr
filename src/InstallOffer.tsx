@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { readMarks } from './markedAyahs'
 import { android, apple, cameToInstall, chrome, inApp, openOutside, standalone } from './outside'
+import { fa } from './quran'
 
 /** رویداد کروم و اج؛ هنوز در تعریف‌های TypeScript نیست. */
 interface InstallEvent extends Event {
@@ -44,6 +45,8 @@ const stopWaiting = () => {
 }
 /** کروم رویداد نصب را به تازه‌وارد تا ۳۰ ثانیه ماندن در صفحه نمی‌فرستد؛ مرورگرهای دیگر این شرط را ندارند. */
 const patience = () => Math.max(6000, chrome ? 36_000 - performance.now() : 0)
+/** ذخیرهٔ سوره‌ها بعد از نصب، از scripts/sw.js؛ over یعنی دیگر ادامه نمی‌دهد، حتی اگر کامل نشده باشد. */
+let saving: { percent: number; over: boolean } | null = null
 /** نصب معمولاً چند ثانیه است؛ بعد از این مدت دیگر نمی‌گوییم «در حال نصب». */
 const STALLED = 90_000
 
@@ -76,6 +79,12 @@ addEventListener('appinstalled', () => {
   save(INSTALLED)
   help = false
   setReady('installed')
+})
+
+navigator.serviceWorker?.addEventListener('message', ({ data }) => {
+  if (data?.type !== 'saving') return
+  saving = data
+  if (ready === 'installed') changed()
 })
 
 const phone = apple || android
@@ -213,15 +222,39 @@ const Spinner = () => (
   </svg>
 )
 
+/** با «صرفه‌جویی در داده» سوره‌ها یک‌جا ذخیره نمی‌شوند (offline.ts). */
+const savesAll = !(navigator as { connection?: { saveData?: boolean } }).connection?.saveData
+const steps = ['آماده شدن', 'نصب', ...(savesAll ? ['ذخیرهٔ سوره‌ها'] : [])]
+
+/**
+ * نوار مرحله‌ها. مرورگر درصد آماده شدن و نصب را نمی‌گوید؛ پس آن دو فقط «در جریان» یا «تمام» اند و درصد ساختگی ندارند.
+ * درصد ذخیرهٔ سوره‌ها واقعی است.
+ */
+function Steps({ at, percent }: { at: number; percent?: number }) {
+  return (
+    <ol className="install-steps">
+      {steps.map((name, i) => (
+        <li key={name} data-state={i < at ? 'done' : i > at ? undefined : percent === undefined ? 'running' : 'measured'} aria-current={i === at ? 'step' : undefined}>
+          <span>
+            <span style={i === at && percent !== undefined ? { width: `${percent}%` } : undefined} />
+          </span>
+          {name}
+        </li>
+      ))}
+    </ol>
+  )
+}
+
 /**
  * یک ردیف در صفحهٔ اول که نصب برنامه را پیشنهاد می‌دهد؛ اگر کاربر ببنددش، دیگر خودش نمی‌آید و فقط در منو می‌ماند.
  * نصب که تمام شد، همین‌جا خبرش می‌آید. آیفون پایان نصب را به صفحه نمی‌گوید.
  */
 export function InstallOffer() {
   useSyncExternalStore(subscribe, () => version)
-  if (ready === 'installed')
+  if (ready === 'installed') {
+    const busy = !!saving && !saving.over
     return (
-      <div className="install installed" role="status">
+      <div className="install installed" role="status" aria-busy={busy}>
         <span className="install-button">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="m5 12.5 4.5 4.5L19 7.5" />
@@ -229,7 +262,32 @@ export function InstallOffer() {
           برنامه نصب شد.
         </span>
         <CloseButton label="بستن پیام نصب" onClick={() => setReady(null)} />
-        {android && <p className="install-help">آیکن «قرآن یُسر» در صفحهٔ اول یا فهرست برنامه‌های گوشی است.</p>}
+        {saving && savesAll && <Steps at={saving.percent < 100 ? 2 : 3} percent={saving.percent} />}
+        <div className="install-help">
+          {saving && savesAll && (
+            // با هر درصد دوباره خوانده نشود.
+            <p aria-live="off">
+              {busy
+                ? `${fa(saving.percent)}٪ از سوره‌ها برای خواندن بدون اینترنت ذخیره شد. لازم نیست منتظر بمانی؛ خود برنامه ادامه می‌دهد.`
+                : saving.percent < 100
+                  ? 'بقیهٔ سوره‌ها با باز کردن برنامه ذخیره می‌شود.'
+                  : 'همهٔ سوره‌ها ذخیره شد و بدون اینترنت هم باز می‌شود.'}
+            </p>
+          )}
+          {android && <p>آیکن «قرآن یُسر» در صفحهٔ اول یا فهرست برنامه‌های گوشی است.</p>}
+        </div>
+      </div>
+    )
+  }
+  if (ready === 'asking')
+    return (
+      <div className="install" role="status" aria-busy="true">
+        <span className="install-button">
+          <Spinner />
+          منتظر تأیید تو…
+        </span>
+        <Steps at={1} />
+        <p className="install-help">در پنجره‌ای که مرورگر باز کرده، نصب را بزن.</p>
       </div>
     )
   if (ready === 'installing' || ready === 'stalled') {
@@ -241,6 +299,7 @@ export function InstallOffer() {
           {busy ? 'در حال نصب…' : 'خبری از پایان نصب نرسید.'}
         </span>
         <CloseButton label="بستن پیام نصب" onClick={() => setReady(null)} />
+        {busy && <Steps at={1} />}
         <p className="install-help">
           {busy
             ? 'تمام که شد، همین‌جا خبر می‌دهیم.'
@@ -278,6 +337,7 @@ export function InstallOffer() {
         <span aria-live="polite">{waiting ? 'در حال آماده کردن نصب…' : installLabel}</span>
       </button>
       <CloseButton label="بستن پیشنهاد نصب" onClick={close} />
+      {(!!waiting || (helping && ready)) && <Steps at={ready ? 1 : 0} percent={ready ? 0 : undefined} />}
       {!!waiting && <p className="install-help">شاید تا نیم دقیقه طول بکشد. همین صفحه را باز نگه دار.</p>}
       {helping && (
         <div className="install-help" role="status">

@@ -75,6 +75,17 @@ async function fill() {
     return REST.filter((file) => !have.has(new URL(file, HOME).href))
   }
   let missing = await findMissing()
+  // پیشرفت واقعی برای نوار نصب (src/InstallOffer.tsx): چند پرونده از کل ذخیره شده است.
+  const total = REST.length
+  let done = total - missing.length
+  let told = -1
+  const tell = async (over) => {
+    const percent = Math.floor((done / total) * 100)
+    if (percent === told && !over) return
+    told = percent
+    for (const page of await clients.matchAll({ includeUncontrolled: true })) page.postMessage({ type: 'saving', percent, over })
+  }
+  await tell(false)
   // یک دانلود ناموفق نباید بقیه را نگه دارد؛ جامانده‌ها دوباره امتحان می‌شوند، تا وقتی که دست‌کم یکی‌شان برسد.
   for (let before = Infinity; missing.length && missing.length < before; missing = await findMissing()) {
     before = missing.length
@@ -82,14 +93,19 @@ async function fill() {
       for (let file; (file = missing.shift()); ) {
         // دانلودی که گیر کرده رها می‌شود، وگرنه بقیه پشت آن می‌مانند.
         const request = new Request(file, { signal: AbortSignal.timeout?.(PATIENCE) })
-        await cache.add(request).catch((e) => {
+        try {
+          await cache.add(request)
+          done++
+          await tell(false)
+        } catch (e) {
           // حافظهٔ گوشی پر است؛ ادامه دادن فقط اینترنت کاربر را مصرف می‌کند.
           if (e.name === 'QuotaExceededError') missing.length = 0
-        })
+        }
       }
     }
     await Promise.all([worker(), worker(), worker(), worker()])
   }
+  await tell(true)
 }
 addEventListener('message', (event) => {
   if (event.data !== 'save-all') return
