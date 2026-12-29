@@ -32,10 +32,13 @@ const save = (key: string) => {
 // 'installed' یعنی همین حالا تمام شد و باید خبرش داده شود.
 let ready: InstallEvent | 'asking' | 'installing' | 'stalled' | 'installed' | null = null
 /** پیشنهاد صفحهٔ اول بسته است؛ گزینهٔ منو (HomeMenu.tsx) دوباره بازش می‌کند. */
-let closed = saved(CLOSED) && !cameToInstall
+let closed = (saved(CLOSED) || saved(INSTALLED)) && !cameToInstall
 /** راه دستی زیر گزینه باز است. */
 let help = false
-/** برنامه از قبل روی همین گوشی نصب است (related_applications در manifest؛ فقط کروم اندروید). */
+/**
+ * برنامه همین حالا روی این گوشی نصب است (related_applications در manifest؛ فقط کروم اندروید).
+ * INSTALLED این را نمی‌گوید: بعد از پاک کردن برنامه هم در مرورگر می‌ماند و فقط پیشنهاد صفحهٔ اول را بسته نگه می‌دارد.
+ */
 let already = false
 /** کاربر نصب را زده و رویداد هنوز نرسیده است؛ صفحه می‌گوید نصب دارد آماده می‌شود. */
 let waiting = 0
@@ -68,6 +71,7 @@ const setReady = (e: typeof ready) => {
 }
 addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault()
+  already = false
   const asked = waiting
   stopWaiting()
   // مرورگر پنجرهٔ نصب را فقط تا چند ثانیه بعد از لمس باز می‌کند؛ اگر گذشته باشد، صفحه می‌گوید دوباره بزن.
@@ -77,6 +81,7 @@ addEventListener('beforeinstallprompt', (e) => {
 })
 addEventListener('appinstalled', () => {
   save(INSTALLED)
+  already = true
   help = false
   setReady('installed')
 })
@@ -91,9 +96,27 @@ const phone = apple || android
 
 /**
  * آیفون، فایرفاکس و مرورگر داخل برنامه‌ها رویداد نصب ندارند و کروم هم گاهی آن را نمی‌فرستد؛
- * آن‌جا گزینه می‌ماند و راهش را می‌گوید. اگر قبلاً از همین مرورگر نصب شده باشد، نه.
+ * آن‌جا گزینه می‌ماند و راهش را می‌گوید. فقط وقتی نمی‌آید که بدانیم برنامه همین حالا نصب است.
  */
-const byHand = () => phone && !standalone && !saved(INSTALLED)
+const byHand = () => phone && !standalone && !already
+
+/** نصب بودن را از خود گوشی می‌پرسد. مرورگری که این را بلد نیست، نصب‌نشده حساب می‌شود تا گزینهٔ نصب گم نشود. */
+function checkInstalled() {
+  const { getInstalledRelatedApps } = navigator as { getInstalledRelatedApps?: () => Promise<unknown[]> }
+  if (!phone || standalone) return
+  getInstalledRelatedApps?.call(navigator).then(
+    (apps) => {
+      if (already === apps.length > 0) return
+      already = !already
+      if (already && waiting) giveUp()
+      else changed()
+    },
+    () => {},
+  )
+}
+checkInstalled()
+// کاربر شاید همین حالا رفته و برنامه را پاک کرده باشد.
+document.addEventListener('visibilitychange', () => document.hidden || checkInstalled())
 
 const canInstall = () => (ready ? typeof ready === 'object' : byHand())
 /** برای منوی صفحهٔ اول: پیشنهاد را که ببندند، نصب از آن‌جا در دسترس می‌ماند. */
@@ -108,14 +131,7 @@ const giveUp = () => {
 
 function prepare() {
   waiting = window.setTimeout(giveUp, patience())
-  const { getInstalledRelatedApps } = navigator as { getInstalledRelatedApps?: () => Promise<unknown[]> }
-  getInstalledRelatedApps?.call(navigator).then(
-    (apps) => {
-      already = apps.length > 0
-      if (already && waiting) giveUp()
-    },
-    () => {},
-  )
+  checkInstalled()
 }
 
 /** اگر مرورگر پنجرهٔ نصب دارد همان را می‌آورد، و اگر هنوز آماده نیست صبر می‌کند و همین را می‌گوید؛ وگرنه راه دستی را زیر گزینه نشان می‌دهد. داخل تلگرام و مانند آن، صفحه را در مرورگر اصلی هم باز می‌کند. */
@@ -141,7 +157,7 @@ export function install() {
         answer('installing')
         setTimeout(() => ready === 'installing' && setReady('stalled'), STALLED)
       } else {
-        closed = saved(CLOSED)
+        closed = saved(CLOSED) || saved(INSTALLED)
         answer(null)
       }
     },
@@ -308,7 +324,8 @@ export function InstallOffer() {
       </div>
     )
   }
-  if (closed || !canInstall()) return null
+  // اگر کاربر نصب را زده و معلوم شده از قبل نصب است، جوابش را می‌بیند.
+  if (closed || !(canInstall() || (help && already))) return null
 
   const helping = help
   const toggle = () => {
