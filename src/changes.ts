@@ -12,6 +12,10 @@ export interface Change {
  */
 export const changes: { date: string; items: Change[] }[] = [
   {
+    date: '2027-01-01',
+    items: [{ text: 'آیکن تازهٔ برنامه' }],
+  },
+  {
     date: '2026-12-29',
     items: [
       { text: 'دکمهٔ بزرگ‌تر برای نشان کردن آیه' },
